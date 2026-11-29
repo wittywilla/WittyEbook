@@ -3,6 +3,10 @@
 What changed in WittyEbook, newest first. What changed before it had a repository of its own is in the
 [WittyMediaServer changelog](https://github.com/wittywilla/WittyMediaServer/blob/master/CHANGELOG.md).
 
+## Unreleased (0.9 line)
+
+- **The page shows a focus ring** when Tab reaches it, so a keyboard reader can see where they are (#25).
+
 ## 0.4.3
 
 - **Back on any TV remote closes the book** (or the open panel first). Some remotes' Back button did nothing in the reader. Back no longer also leaves the page before it, as it could with some remotes.
