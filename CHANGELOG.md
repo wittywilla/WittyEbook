@@ -13,6 +13,7 @@ What changed in WittyEbook, newest first. What changed before it had a repositor
 
 - **An open panel keeps its keys** (#23): with the contents, search, notes, a definition or a selection's menu open, the arrows, space and page keys no longer move the pages behind it, so a TV remote can move through the panel.
 - **A TV remote's Channel up and down turn pages** (#23).
+- **The page shows a focus ring** when Tab reaches it, so a keyboard reader can see where they are (#25).
 
 ### Developer notes
 

@@ -362,6 +362,14 @@ export default function EpubReader() {
   // Input in the chapter goes through H, so listeners added once per chapter
   // always reach this render's handlers (and its state).
   const H = useRef<Record<string, ((e: any) => void) | undefined>>({})
+  // True after a press of the mouse, a finger or a pen, false after a key: the page shows its focus ring only when a key
+  // (Tab, a remote) brought focus to it.
+  const byPointer = useRef(false)
+  useEffect(() => {
+    const down = () => { byPointer.current = true }, key = () => { byPointer.current = false }
+    window.addEventListener('pointerdown', down, true); window.addEventListener('keydown', key, true)
+    return () => { window.removeEventListener('pointerdown', down, true); window.removeEventListener('keydown', key, true) }
+  }, [])
   const onLoad = () => {
     loaded.current = true
     const d = doc()
@@ -380,6 +388,16 @@ export default function EpubReader() {
     on(d, 'pointercancel', 'up')
     on(d, 'touchstart', 'touchstart', { passive: true })
     on(d, 'touchend', 'touchend')
+    // How focus last moved, for the page's focus ring.
+    d.addEventListener('pointerdown', () => { byPointer.current = true }, true)
+    d.addEventListener('keydown', () => { byPointer.current = false }, true)
+    // Tab moves focus into the chapter's own document: neither the iframe's focus event nor :focus says so, its window's
+    // focus and blur do.
+    const fr = frame.current, w = d.defaultView
+    if (fr && w) {
+      w.addEventListener('focus', () => fr.toggleAttribute('data-keyed', !byPointer.current))
+      w.addEventListener('blur', () => fr.removeAttribute('data-keyed'))
+    }
     if (d.defaultView) on(d.defaultView, 'scroll', 'scroll', { passive: true })
   }
 
