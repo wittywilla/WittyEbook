@@ -12,7 +12,7 @@
   },
   "scripts": {
     "build:bundle": "node ${WITTYMODULE:-../WittyModule}/kit/web/build-bundle.mjs .",
-    "test": "node sdui/kit/write-sdui.mjs --check sdui.json && node --test scripts/test-web.mjs"
+    "test": "node sdui/kit/write-sdui.mjs --check sdui.json && node --experimental-strip-types --test scripts/test-web.mjs turnKeys.test.mjs"
   },
   "repository": "github:wittywilla/WittyEbook",
   "peerDependencies": {
