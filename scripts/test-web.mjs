@@ -14,9 +14,9 @@ const root = resolve(fileURLToPath(new URL('..', import.meta.url)))
 const integration = JSON.parse(readFileSync(join(root, 'integration.json'), 'utf8'))
 const manifest = JSON.parse(readFileSync(join(root, 'module.json'), 'utf8'))
 
-test('integration.json is this module of API 5', () => {
+test('integration.json is this module of API 6', () => {
   assert.equal(integration.module, manifest.id)
-  assert.equal(manifest.api, 5)
+  assert.equal(manifest.api, 6)
 })
 
 test('register() hands over a reader for each format integration.json claims', async () => {
