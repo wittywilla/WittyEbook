@@ -19,6 +19,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { centerline, cite, colorName, Define, exportNotes, Field, fill, HighlightEditor, hits, IconBack, IconBookmark, IconClose, IconContents, IconHandwriting, IconNext, IconNotes, IconPrev, IconSearch, IconSettings, IconSpeaker, IconStop, InkBar, InkDefs, InkStroke, loadInk, NotesPanel, outline, pointPressure, Range, saveInk, SelectionBar, settingBool, settingEnum, settingInt, laterSaver, Sheet, useAnnotations, useColorLabels, useHost, type Ann, type ReaderHost, type DrawTool, type InkPrefs, type Stroke } from '@wittywilla/wittyink'
 import './ebook.css'
+import { turnFor } from './turnKeys'
 
 // WittyEbook: the EPUB reader. Book view (two pages side by side), one page or
 // scrolling; the reader's own typography and page colours; brightness and
@@ -425,8 +426,10 @@ export default function EpubReader() {
       if (panel || sel || edit || define || foot) { setPanel(null); setSel(null); setEdit(null); setDefine(null); setFoot(null) } else if (inkMode) setInkMode(false); else close()
       return
     }
-    if (e.key === 'ArrowRight' || e.key === ' ' || e.key === 'PageDown') { e.preventDefault(); turn(1) }
-    else if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); turn(-1) }
+    const overlay = !!(panel || sel || edit || define || foot)
+    const dir = turnFor(e.key, overlay)
+    if (dir) { e.preventDefault(); turn(dir) }
+    else if (overlay) return
     else if (e.key === 'b') toggleBookmark()
     else if (e.key === 'p') setInkMode(!inkMode)
     else if (e.key === 'e' && inkMode) setInk({ tool: 'eraser' })
