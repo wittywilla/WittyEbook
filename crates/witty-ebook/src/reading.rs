@@ -1,9 +1,9 @@
 //! Reading tools: the readable text of a chapter, word counts for "time left", and full-text
 //! search. Port of the Go server's `internal/library/reading.go`.
 
+use crate::Hit;
 use crate::limits::{MAX_CHAPTER_TEXT, MAX_HITS, MAX_QUERY};
 use crate::markup::unescape;
-use crate::Hit;
 
 /// Takes the tags out of XHTML, and the insides of script, style and head. It keeps its place in
 /// the text rather than using a pattern: "<script>" with no closing tag makes a pattern look to the

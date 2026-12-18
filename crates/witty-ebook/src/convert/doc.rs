@@ -49,7 +49,15 @@ impl<'a> Ole<'a> {
         if shift != 9 && shift != 12 {
             return Err(Error::Damaged);
         }
-        let mut o = Ole { data: d, sector: 1 << shift, fat: Vec::new(), entries: HashMap::new(), cutoff: 0, mini: Vec::new(), mini_fat: Vec::new() };
+        let mut o = Ole {
+            data: d,
+            sector: 1 << shift,
+            fat: Vec::new(),
+            entries: HashMap::new(),
+            cutoff: 0,
+            mini: Vec::new(),
+            mini_fat: Vec::new(),
+        };
         let fat_sectors = u32le(d, 44).ok_or(Error::Damaged)? as usize;
         let dir_start = u32le(d, 48).ok_or(Error::Damaged)?;
         if fat_sectors == 0 || fat_sectors > d.len() / o.sector + 1 {

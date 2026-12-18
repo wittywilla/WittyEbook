@@ -67,10 +67,68 @@ impl Env for Pass {
 /// An element that is kept, by its lower-case name.
 fn allowed(name: &str) -> Option<&'static str> {
     const TAGS: &[&str] = &[
-        "p", "br", "hr", "h1", "h2", "h3", "h4", "h5", "h6", "b", "strong", "i", "em", "u", "s", "strike", "del", "ins", "small", "sub", "sup", "span",
-        "div", "blockquote", "pre", "code", "q", "cite", "abbr", "ul", "ol", "li", "dl", "dt", "dd", "table", "thead", "tbody", "tfoot", "tr", "td", "th",
-        "caption", "a", "img", "figure", "figcaption", "section", "article", "aside", "header", "footer", "center", "ruby", "rt", "rp", "mark", "kbd",
-        "var", "samp", "big", "tt",
+        "p",
+        "br",
+        "hr",
+        "h1",
+        "h2",
+        "h3",
+        "h4",
+        "h5",
+        "h6",
+        "b",
+        "strong",
+        "i",
+        "em",
+        "u",
+        "s",
+        "strike",
+        "del",
+        "ins",
+        "small",
+        "sub",
+        "sup",
+        "span",
+        "div",
+        "blockquote",
+        "pre",
+        "code",
+        "q",
+        "cite",
+        "abbr",
+        "ul",
+        "ol",
+        "li",
+        "dl",
+        "dt",
+        "dd",
+        "table",
+        "thead",
+        "tbody",
+        "tfoot",
+        "tr",
+        "td",
+        "th",
+        "caption",
+        "a",
+        "img",
+        "figure",
+        "figcaption",
+        "section",
+        "article",
+        "aside",
+        "header",
+        "footer",
+        "center",
+        "ruby",
+        "rt",
+        "rp",
+        "mark",
+        "kbd",
+        "var",
+        "samp",
+        "big",
+        "tt",
     ];
     TAGS.iter().find(|t| **t == name).copied()
 }
@@ -85,7 +143,20 @@ fn raw_text(name: &str) -> bool {
 fn dropped(name: &str) -> bool {
     matches!(
         name,
-        "object" | "applet" | "frameset" | "svg" | "math" | "form" | "button" | "select" | "audio" | "video" | "canvas" | "template" | "marquee" | "dialog"
+        "object"
+            | "applet"
+            | "frameset"
+            | "svg"
+            | "math"
+            | "form"
+            | "button"
+            | "select"
+            | "audio"
+            | "video"
+            | "canvas"
+            | "template"
+            | "marquee"
+            | "dialog"
     )
 }
 
@@ -93,7 +164,21 @@ fn dropped(name: &str) -> bool {
 fn void_dropped(name: &str) -> bool {
     matches!(
         name,
-        "meta" | "link" | "input" | "base" | "source" | "track" | "embed" | "bgsound" | "frame" | "param" | "area" | "col" | "keygen" | "wbr" | "basefont"
+        "meta"
+            | "link"
+            | "input"
+            | "base"
+            | "source"
+            | "track"
+            | "embed"
+            | "bgsound"
+            | "frame"
+            | "param"
+            | "area"
+            | "col"
+            | "keygen"
+            | "wbr"
+            | "basefont"
     )
 }
 
@@ -109,8 +194,33 @@ fn cell_barrier(name: &str) -> bool {
 fn closes_p(name: &str) -> bool {
     matches!(
         name,
-        "address" | "article" | "aside" | "blockquote" | "center" | "dl" | "div" | "figcaption" | "figure" | "footer" | "header" | "ol" | "p" | "section"
-            | "ul" | "h1" | "h2" | "h3" | "h4" | "h5" | "h6" | "pre" | "hr" | "table" | "li" | "dd" | "dt"
+        "address"
+            | "article"
+            | "aside"
+            | "blockquote"
+            | "center"
+            | "dl"
+            | "div"
+            | "figcaption"
+            | "figure"
+            | "footer"
+            | "header"
+            | "ol"
+            | "p"
+            | "section"
+            | "ul"
+            | "h1"
+            | "h2"
+            | "h3"
+            | "h4"
+            | "h5"
+            | "h6"
+            | "pre"
+            | "hr"
+            | "table"
+            | "li"
+            | "dd"
+            | "dt"
     )
 }
 
@@ -184,7 +294,13 @@ impl San<'_, '_> {
                 self.pop_to(k);
                 return;
             }
-            let barrier = if tag == "table" { false } else if table_part { n == "table" } else { cell_barrier(n) };
+            let barrier = if tag == "table" {
+                false
+            } else if table_part {
+                n == "table"
+            } else {
+                cell_barrier(n)
+            };
             if barrier {
                 return;
             }
@@ -407,7 +523,8 @@ fn write_attrs(san: &mut San<'_, '_>, tag: &str, attrs: &[Attr<'_>], out: &mut S
         for k in ["epub:type", "role"] {
             if let Some(v) = get(k) {
                 let v = v.trim();
-                if !v.is_empty() && v.len() < 200 && v.bytes().all(|c| c.is_ascii_alphanumeric() || matches!(c, b' ' | b'-' | b'_' | b':')) {
+                if !v.is_empty() && v.len() < 200 && v.bytes().all(|c| c.is_ascii_alphanumeric() || matches!(c, b' ' | b'-' | b'_' | b':'))
+                {
                     out.push_str(&format!(" {k}=\"{v}\""));
                 }
             }

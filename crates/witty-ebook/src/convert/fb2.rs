@@ -169,8 +169,22 @@ pub(super) fn from_fb2(data: &[u8]) -> Result<Conv> {
                     _ => {}
                 }
             }
-            Tok::Text(raw) => text_event(&unescape(raw), &mut b, &mut body, &mut chapter_title, &stack, in_info, in_body, in_title, field, &mut first, &mut last),
-            Tok::CData(c) => text_event(c, &mut b, &mut body, &mut chapter_title, &stack, in_info, in_body, in_title, field, &mut first, &mut last),
+            Tok::Text(raw) => text_event(
+                &unescape(raw),
+                &mut b,
+                &mut body,
+                &mut chapter_title,
+                &stack,
+                in_info,
+                in_body,
+                in_title,
+                field,
+                &mut first,
+                &mut last,
+            ),
+            Tok::CData(c) => {
+                text_event(c, &mut b, &mut body, &mut chapter_title, &stack, in_info, in_body, in_title, field, &mut first, &mut last)
+            }
         }
     }
     flush!();

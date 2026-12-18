@@ -73,7 +73,8 @@ fn book_text_is_budgeted() {
 
 #[test]
 fn search_finds_text_in_context_and_is_capped() {
-    let book = Book::open_bytes(minimal_epub(format!("<p>{}</p>", "needle and hay. ".repeat(500)).as_bytes(), false), Format::Epub).unwrap();
+    let book =
+        Book::open_bytes(minimal_epub(format!("<p>{}</p>", "needle and hay. ".repeat(500)).as_bytes(), false), Format::Epub).unwrap();
     let hits = book.search("NEEDLE", 1000);
     assert_eq!(hits.len(), MAX_HITS_FOR_TEST);
     assert_eq!(hits[0].chapter, 0);

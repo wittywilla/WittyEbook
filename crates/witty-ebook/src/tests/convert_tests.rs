@@ -50,7 +50,15 @@ fn markdown_cant_inject() {
     for bad in ["<script", "javascript:alert(1)\"", "evil.test", "<img"] {
         assert!(!s.contains(bad), "{bad} in {s}");
     }
-    for want in ["&lt;script&gt;", "<a href=\"https://example.test/x\">good</a>", "<strong>bold</strong>", "<em>it</em>", "<li>one</li>", "<blockquote>", "code &lt;x&gt;"] {
+    for want in [
+        "&lt;script&gt;",
+        "<a href=\"https://example.test/x\">good</a>",
+        "<strong>bold</strong>",
+        "<em>it</em>",
+        "<li>one</li>",
+        "<blockquote>",
+        "code &lt;x&gt;",
+    ] {
         assert!(s.contains(want), "no {want} in {s}");
     }
     assert_eq!(info.title, "Title");
@@ -64,7 +72,22 @@ fn sanitizer() {
         <object data=\"x\"></object><form action=\"http://evil.test\"><input name=\"p\"></form><video src=\"x\"></video>\n\
         <table><tr><td colspan=\"2\" onmouseover=\"x\">cell</td></tr></table><unknown>kept</unknown></p>";
     let out = sanitize(input, &mut Plain, usize::MAX);
-    for bad in ["script", "onclick", "onmouseover", "javascript", "evil.test", "iframe", "<svg", "object", "<form", "input", "video", "data:", "<style", "<img"] {
+    for bad in [
+        "script",
+        "onclick",
+        "onmouseover",
+        "javascript",
+        "evil.test",
+        "iframe",
+        "<svg",
+        "object",
+        "<form",
+        "input",
+        "video",
+        "data:",
+        "<style",
+        "<img",
+    ] {
         assert!(!out.contains(bad), "{bad} in {out}");
     }
     for want in ["<a href=\"https://ok.test/\">b</a>", "colspan=\"2\"", "kept", "Hi"] {
@@ -128,8 +151,14 @@ fn fb2() {
 #[test]
 fn docx() {
     let d = zip_map(&[
-        ("docProps/core.xml", r#"<cp:coreProperties xmlns:cp="x" xmlns:dc="y"><dc:title>Doc Title</dc:title><dc:creator>Me</dc:creator></cp:coreProperties>"#),
-        ("word/document.xml", r#"<w:document xmlns:w="w"><w:body><w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>Head</w:t></w:r></w:p><w:p><w:r><w:rPr><w:b/></w:rPr><w:t>Bold</w:t></w:r><w:r><w:t xml:space="preserve"> plain &lt;x&gt;</w:t></w:r></w:p></w:body></w:document>"#),
+        (
+            "docProps/core.xml",
+            r#"<cp:coreProperties xmlns:cp="x" xmlns:dc="y"><dc:title>Doc Title</dc:title><dc:creator>Me</dc:creator></cp:coreProperties>"#,
+        ),
+        (
+            "word/document.xml",
+            r#"<w:document xmlns:w="w"><w:body><w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>Head</w:t></w:r></w:p><w:p><w:r><w:rPr><w:b/></w:rPr><w:t>Bold</w:t></w:r><w:r><w:t xml:space="preserve"> plain &lt;x&gt;</w:t></w:r></w:p></w:body></w:document>"#,
+        ),
     ]);
     let b = conv(&d, Format::Docx);
     assert_eq!((b.title.as_str(), b.author.as_str()), ("Doc Title", "Me"));
@@ -142,8 +171,14 @@ fn docx() {
 #[test]
 fn odt() {
     let d = zip_map(&[
-        ("meta.xml", r#"<office:document-meta xmlns:office="o" xmlns:dc="d"><office:meta><dc:title>Odt Title</dc:title></office:meta></office:document-meta>"#),
-        ("content.xml", r#"<office:document-content xmlns:office="o" xmlns:text="t"><office:body><office:text><text:h text:outline-level="1">Head</text:h><text:p>Words <text:span>here</text:span></text:p></office:text></office:body></office:document-content>"#),
+        (
+            "meta.xml",
+            r#"<office:document-meta xmlns:office="o" xmlns:dc="d"><office:meta><dc:title>Odt Title</dc:title></office:meta></office:document-meta>"#,
+        ),
+        (
+            "content.xml",
+            r#"<office:document-content xmlns:office="o" xmlns:text="t"><office:body><office:text><text:h text:outline-level="1">Head</text:h><text:p>Words <text:span>here</text:span></text:p></office:text></office:body></office:document-content>"#,
+        ),
     ]);
     let b = conv(&d, Format::Odt);
     let s = all_text(&b);

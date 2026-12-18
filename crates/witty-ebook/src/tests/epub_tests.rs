@@ -86,7 +86,8 @@ fn a_chapter_over_budget_drops_pictures_not_text() {
     );
     let container = br#"<container><rootfiles><rootfile full-path="content.opf"/></rootfiles></container>"#;
     let opf = br#"<package><manifest><item id="c" href="c.xhtml"/></manifest><spine><itemref idref="c"/></spine></package>"#;
-    let mut entries: Vec<(&str, &[u8])> = vec![("META-INF/container.xml", container), ("content.opf", opf), ("c.xhtml", chapter.as_bytes())];
+    let mut entries: Vec<(&str, &[u8])> =
+        vec![("META-INF/container.xml", container), ("content.opf", opf), ("c.xhtml", chapter.as_bytes())];
     for (n, d) in &files {
         entries.push((n, d));
     }
@@ -127,9 +128,21 @@ fn copy_protection_is_refused_but_font_scrambling_is_not() {
     let container = br#"<container><rootfiles><rootfile full-path="content.opf"/></rootfiles></container>"#;
     let opf = br#"<package><manifest><item id="c" href="c.xhtml"/></manifest><spine><itemref idref="c"/></spine></package>"#;
     let enc = |algo: &str, uri: &str| {
-        format!("<encryption><EncryptedData><EncryptionMethod Algorithm=\"{algo}\"/><CipherData><CipherReference URI=\"{uri}\"/></CipherData></EncryptedData></encryption>")
+        format!(
+            "<encryption><EncryptedData><EncryptionMethod Algorithm=\"{algo}\"/><CipherData><CipherReference URI=\"{uri}\"/></CipherData></EncryptedData></encryption>"
+        )
     };
-    let make = |e: &str| zip_of(&[("META-INF/container.xml", container), ("META-INF/encryption.xml", e.as_bytes()), ("content.opf", opf), ("c.xhtml", b"<p>Words.</p>")], false);
+    let make = |e: &str| {
+        zip_of(
+            &[
+                ("META-INF/container.xml", container),
+                ("META-INF/encryption.xml", e.as_bytes()),
+                ("content.opf", opf),
+                ("c.xhtml", b"<p>Words.</p>"),
+            ],
+            false,
+        )
+    };
     let font = make(&enc("http://www.idpf.org/2008/embedding", "fonts/a.otf"));
     assert!(Book::open_bytes(font, Format::Epub).is_ok(), "a scrambled font doesn't stop the book");
     let chapter = make(&enc("http://www.idpf.org/2008/embedding", "c.xhtml"));
@@ -137,12 +150,18 @@ fn copy_protection_is_refused_but_font_scrambling_is_not() {
     let drm = make(&enc("http://www.w3.org/2001/04/xmlenc#aes128-cbc", "c.xhtml"));
     assert_eq!(Book::open_bytes(drm, Format::Epub).err(), Some(Error::Protected));
     // A list that can't be read, beside a licence.
-    let lcp = zip_of(&[("META-INF/container.xml", container), ("META-INF/license.lcpl", b"{}"), ("content.opf", opf), ("c.xhtml", b"<p>Words.</p>")], false);
+    let lcp = zip_of(
+        &[("META-INF/container.xml", container), ("META-INF/license.lcpl", b"{}"), ("content.opf", opf), ("c.xhtml", b"<p>Words.</p>")],
+        false,
+    );
     assert!(Book::open_bytes(lcp, Format::Epub).is_ok(), "a licence alone is not an encryption list");
     // Chapters that are not text, behind a list that is not XML.
     let mut garbled = vec![0xC3u8, 0x28, 0, 0xA0, 0xA1];
     garbled.extend_from_slice(&[0xFE; 64]);
-    let locked = zip_of(&[("META-INF/container.xml", container), ("META-INF/encryption.xml", &[0xFF; 8]), ("content.opf", opf), ("c.xhtml", &garbled)], false);
+    let locked = zip_of(
+        &[("META-INF/container.xml", container), ("META-INF/encryption.xml", &[0xFF; 8]), ("content.opf", opf), ("c.xhtml", &garbled)],
+        false,
+    );
     assert_eq!(Book::open_bytes(locked, Format::Epub).err(), Some(Error::Protected));
 }
 
@@ -150,7 +169,10 @@ fn copy_protection_is_refused_but_font_scrambling_is_not() {
 fn what_is_not_an_epub_says_so() {
     assert_eq!(Book::open_bytes(b"not a zip at all".to_vec(), Format::Epub).err(), Some(Error::NotABook));
     assert_eq!(Book::open_bytes(zip_map(&[("a.txt", "x")]), Format::Epub).err(), Some(Error::NotABook));
-    let no_spine = zip_map(&[("META-INF/container.xml", "<container><rootfiles><rootfile full-path=\"o.opf\"/></rootfiles></container>"), ("o.opf", "<package><spine/></package>")]);
+    let no_spine = zip_map(&[
+        ("META-INF/container.xml", "<container><rootfiles><rootfile full-path=\"o.opf\"/></rootfiles></container>"),
+        ("o.opf", "<package><spine/></package>"),
+    ]);
     assert_eq!(Book::open_bytes(no_spine, Format::Epub).err(), Some(Error::NoText));
 }
 

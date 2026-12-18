@@ -93,7 +93,18 @@ fn garbled_and_truncated_books_never_panic() {
 #[test]
 fn random_bytes_as_every_format_never_panic() {
     let mut rng = Rng(12345);
-    for format in [Format::Epub, Format::Txt, Format::Md, Format::Html, Format::Rtf, Format::Fb2, Format::Docx, Format::Odt, Format::Doc, Format::Mobi] {
+    for format in [
+        Format::Epub,
+        Format::Txt,
+        Format::Md,
+        Format::Html,
+        Format::Rtf,
+        Format::Fb2,
+        Format::Docx,
+        Format::Odt,
+        Format::Doc,
+        Format::Mobi,
+    ] {
         for _ in 0..40 {
             let n = rng.below(2000);
             let bytes: Vec<u8> = (0..n).map(|_| rng.below(256) as u8).collect();
@@ -104,7 +115,23 @@ fn random_bytes_as_every_format_never_panic() {
 
 #[test]
 fn hostile_markup_ends_quickly_and_safely() {
-    for tag in ["<div>", "<p>", "<b>", "<a href=x>", "<table><tr><td>", "<li>", "<script>", "<svg>", "<!--", "<![CDATA[", "&amp", "&#x", "<img src=a ", "<a ", "</"] {
+    for tag in [
+        "<div>",
+        "<p>",
+        "<b>",
+        "<a href=x>",
+        "<table><tr><td>",
+        "<li>",
+        "<script>",
+        "<svg>",
+        "<!--",
+        "<![CDATA[",
+        "&amp",
+        "&#x",
+        "<img src=a ",
+        "<a ",
+        "</",
+    ] {
         let text = tag.repeat(200_000);
         let start = Instant::now();
         let out = crate::sanitize::sanitize(&text, &mut crate::sanitize::Plain, 8_000_000);

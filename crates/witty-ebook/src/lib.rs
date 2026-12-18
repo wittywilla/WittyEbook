@@ -192,7 +192,12 @@ impl Book {
             Kind::Epub(e) => Info { words, ..e.info() },
             Kind::Converted(c) => Info {
                 spine: (0..c.chapters.len()).map(converted_name).collect(),
-                toc: c.chapters.iter().enumerate().map(|(i, ch)| TocEntry { title: ch.title.clone(), path: converted_name(i), children: Vec::new() }).collect(),
+                toc: c
+                    .chapters
+                    .iter()
+                    .enumerate()
+                    .map(|(i, ch)| TocEntry { title: ch.title.clone(), path: converted_name(i), children: Vec::new() })
+                    .collect(),
                 words,
                 title: c.title.clone(),
                 author: c.author.clone(),

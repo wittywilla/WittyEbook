@@ -88,7 +88,8 @@ fn parse_opf(raw: &[u8]) -> Opf {
                     opf.toc_id = attr_local(&attrs, "toc").unwrap_or_default();
                 } else if depth == 2 && stack[1] == "spine" && n == "itemref" {
                     if opf.itemrefs.len() < MAX_ZIP_ENTRIES {
-                        opf.itemrefs.push((attr_local(&attrs, "idref").unwrap_or_default(), attr_local(&attrs, "linear").unwrap_or_default()));
+                        opf.itemrefs
+                            .push((attr_local(&attrs, "idref").unwrap_or_default(), attr_local(&attrs, "linear").unwrap_or_default()));
                     }
                 }
                 if !self_closing {
@@ -545,7 +546,9 @@ impl EpubEnv<'_> {
             if !kinds.contains(&mime) || enc != "base64" {
                 return None;
             }
-            if payload.len() > MAX_CHAPTER_PICTURE * 4 / 3 + 8 || !payload.bytes().all(|c| c.is_ascii_alphanumeric() || matches!(c, b'+' | b'/' | b'=')) {
+            if payload.len() > MAX_CHAPTER_PICTURE * 4 / 3 + 8
+                || !payload.bytes().all(|c| c.is_ascii_alphanumeric() || matches!(c, b'+' | b'/' | b'='))
+            {
                 return None;
             }
             let url = format!("data:{mime};base64,{payload}");

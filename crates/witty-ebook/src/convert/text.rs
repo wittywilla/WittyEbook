@@ -56,7 +56,9 @@ fn chapter_line(para: &str) -> bool {
             let boundary = rest.chars().next().is_none_or(|c| !(c.is_ascii_alphanumeric() || c == '_'));
             if boundary
                 && rest.chars().count() <= 70
-                && rest.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | ' ' | '\t' | '\n' | '\x0C' | '\r' | '.' | ':' | ',' | '\'' | '-'))
+                && rest.chars().all(|c| {
+                    c.is_ascii_alphanumeric() || matches!(c, '_' | ' ' | '\t' | '\n' | '\x0C' | '\r' | '.' | ':' | ',' | '\'' | '-')
+                })
             {
                 return true;
             }
@@ -205,7 +207,9 @@ fn md_italic(s: &str, i: usize) -> Option<(usize, String)> {
         let after = r[inner_end..].strip_prefix(['*', '_'])?;
         let (tail, end) = match after.chars().next() {
             None => ("", s.len()),
-            Some(c) if ws(c) || matches!(c, ')' | '.' | ',' | ';' | ':' | '!' | '?') => (&after[..c.len_utf8()], s.len() - after.len() + c.len_utf8()),
+            Some(c) if ws(c) || matches!(c, ')' | '.' | ',' | ';' | ':' | '!' | '?') => {
+                (&after[..c.len_utf8()], s.len() - after.len() + c.len_utf8())
+            }
             _ => return None,
         };
         Some((end, format!("{prefix}<em>{}</em>{tail}", &r[..inner_end])))

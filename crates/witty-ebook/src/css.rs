@@ -229,7 +229,8 @@ fn selector(sel: &str, host: bool) -> String {
 }
 
 /// What a value must not hold, in lower case.
-const FORBIDDEN: [&str; 9] = ["expression(", "javascript:", "vbscript:", "-moz-binding", "behavior", "image-set(", "element(", "src(", "@import"];
+const FORBIDDEN: [&str; 9] =
+    ["expression(", "javascript:", "vbscript:", "-moz-binding", "behavior", "image-set(", "element(", "src(", "@import"];
 
 /// The declarations of an `@font-face` that names a font of the book, or None.
 fn font_face(body: &str, img: ImageFn<'_>) -> Option<String> {
