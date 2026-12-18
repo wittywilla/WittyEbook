@@ -183,20 +183,19 @@ pub(super) fn from_mobi(d: &[u8]) -> Result<Conv> {
     // A book with both editions keeps KF8 after a boundary record; it reads better.
     let mut section = None;
     let mut base: isize = 0;
-    if let Some(b) = first.exth_int(121) {
-        if b > 0 && b < db.count() {
-            if let Some(rec) = db.record(b as isize) {
-                if let Ok(h) = parse_header(rec) {
-                    if h.is_mobi && h.version >= 8 {
-                        if h.encryption != 0 {
-                            return Err(Error::Protected);
-                        }
-                        section = Some(h);
-                        base = b as isize;
-                    }
-                }
-            }
+    if let Some(b) = first.exth_int(121)
+        && b > 0
+        && b < db.count()
+        && let Some(rec) = db.record(b as isize)
+        && let Ok(h) = parse_header(rec)
+        && h.is_mobi
+        && h.version >= 8
+    {
+        if h.encryption != 0 {
+            return Err(Error::Protected);
         }
+        section = Some(h);
+        base = b as isize;
     }
     let sec = section.as_ref().unwrap_or(&first);
     let text = mobi_text(&db, sec, base)?;
@@ -253,12 +252,12 @@ impl Pics<'_, '_> {
             return name.clone();
         }
         let mut name = String::new();
-        if self.image_base > 0 && self.image_base.saturating_add(n) < self.db.count() {
-            if let Some(rec) = self.db.record((self.image_base + n) as isize) {
-                if !rec.is_empty() {
-                    name = self.book.add_image(rec.to_vec());
-                }
-            }
+        if self.image_base > 0
+            && self.image_base.saturating_add(n) < self.db.count()
+            && let Some(rec) = self.db.record((self.image_base + n) as isize)
+            && !rec.is_empty()
+        {
+            name = self.book.add_image(rec.to_vec());
         }
         self.stored.insert(n, name.clone());
         name

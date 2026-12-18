@@ -45,14 +45,14 @@ fn read_rels(zip: &Zip, data: &[u8], name: &str) -> HashMap<String, String> {
     let Ok(raw) = zip_bytes(zip, data, name) else { return out };
     let text = decode_text(&raw);
     for t in xml_events(&text) {
-        if let Tok::Start { name, attrs, .. } = t {
-            if local(name) == "Relationship" {
-                let id = attr_or_empty(&attrs, "Id");
-                let target = attr_or_empty(&attrs, "Target");
-                let ext = attr_or_empty(&attrs, "TargetMode") == "External";
-                if out.len() < MAX_ZIP_ENTRIES {
-                    out.insert(id, if ext { format!("ext:{target}") } else { target });
-                }
+        if let Tok::Start { name, attrs, .. } = t
+            && local(name) == "Relationship"
+        {
+            let id = attr_or_empty(&attrs, "Id");
+            let target = attr_or_empty(&attrs, "Target");
+            let ext = attr_or_empty(&attrs, "TargetMode") == "External";
+            if out.len() < MAX_ZIP_ENTRIES {
+                out.insert(id, if ext { format!("ext:{target}") } else { target });
             }
         }
     }
@@ -177,12 +177,13 @@ pub(super) fn from_docx(data: &[u8]) -> Result<Conv> {
                             Some(n) => n.clone(),
                             None => {
                                 let mut n = String::new();
-                                if let Some(target) = rels.get(&rid) {
-                                    if !target.is_empty() && !target.starts_with("ext:") {
-                                        let p = clean_path(&join_path("word", target));
-                                        if let Ok(raw) = zip_bytes(&zip, data, &p) {
-                                            n = b.add_image(raw);
-                                        }
+                                if let Some(target) = rels.get(&rid)
+                                    && !target.is_empty()
+                                    && !target.starts_with("ext:")
+                                {
+                                    let p = clean_path(&join_path("word", target));
+                                    if let Ok(raw) = zip_bytes(&zip, data, &p) {
+                                        n = b.add_image(raw);
                                     }
                                 }
                                 images.insert(rid, n.clone());
@@ -319,10 +320,10 @@ pub(super) fn from_odt(data: &[u8]) -> Result<Conv> {
                     "h" => {
                         head_level = 1;
                         let v = attr_or_empty(&attrs, "outline-level");
-                        if let Some(c) = v.bytes().next() {
-                            if (b'1'..=b'6').contains(&c) {
-                                head_level = usize::from(c - b'0');
-                            }
+                        if let Some(c) = v.bytes().next()
+                            && (b'1'..=b'6').contains(&c)
+                        {
+                            head_level = usize::from(c - b'0');
                         }
                         para.clear();
                     }

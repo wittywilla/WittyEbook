@@ -39,12 +39,12 @@ fn images(text: &str, b: &mut Conv) -> HashMap<String, String> {
             }
         }
         let clean: String = raw.chars().filter(|c| !matches!(c, ' ' | '\n' | '\r' | '\t')).collect();
-        if let Some(img) = b64_decode(&clean) {
-            if !id.is_empty() {
-                let name = b.add_image(img);
-                if !name.is_empty() {
-                    out.insert(id, name);
-                }
+        if let Some(img) = b64_decode(&clean)
+            && !id.is_empty()
+        {
+            let name = b.add_image(img);
+            if !name.is_empty() {
+                out.insert(id, name);
             }
         }
     }
@@ -113,10 +113,8 @@ pub(super) fn from_fb2(data: &[u8]) -> Result<Conv> {
                         let href = href.strip_prefix('#').unwrap_or(&href).to_string();
                         if in_info {
                             cover_href = href;
-                        } else if in_body {
-                            if let Some(n) = imgs.get(&href) {
-                                body.push_str(&format!("<img src=\"images/{}\" alt=\"\"/>", xml_text(n)));
-                            }
+                        } else if in_body && let Some(n) = imgs.get(&href) {
+                            body.push_str(&format!("<img src=\"images/{}\" alt=\"\"/>", xml_text(n)));
                         }
                     }
                     "title" if in_body => {

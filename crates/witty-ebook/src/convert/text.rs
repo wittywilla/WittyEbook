@@ -49,7 +49,7 @@ pub(super) fn from_text(data: &[u8]) -> Conv {
 /// introduction|preface|foreword|contents)\b[\s\w.:,'-]{0,70}$`.
 fn chapter_line(para: &str) -> bool {
     const WORDS: [&str; 9] = ["chapter", "part", "book", "prologue", "epilogue", "introduction", "preface", "foreword", "contents"];
-    let t = para.trim_start_matches(|c: char| matches!(c, ' ' | '\t' | '\n' | '\x0C' | '\r'));
+    let t = para.trim_start_matches([' ', '\t', '\n', '\x0C', '\r']);
     let low = t.to_ascii_lowercase();
     for w in WORDS {
         if let Some(rest) = low.strip_prefix(w) {
@@ -124,12 +124,12 @@ fn replace_all(s: &str, f: impl Fn(&str, usize) -> Option<(usize, String)>) -> S
     let mut out = String::with_capacity(s.len());
     let mut i = 0;
     while i < s.len() {
-        if let Some((end, rep)) = f(s, i) {
-            if end > i {
-                out.push_str(&rep);
-                i = end;
-                continue;
-            }
+        if let Some((end, rep)) = f(s, i)
+            && end > i
+        {
+            out.push_str(&rep);
+            i = end;
+            continue;
         }
         let c = s[i..].chars().next().unwrap_or(' ');
         out.push(c);
@@ -214,10 +214,10 @@ fn md_italic(s: &str, i: usize) -> Option<(usize, String)> {
         };
         Some((end, format!("{prefix}<em>{}</em>{tail}", &r[..inner_end])))
     };
-    if i == 0 {
-        if let Some(m) = try_at("", 0) {
-            return Some(m);
-        }
+    if i == 0
+        && let Some(m) = try_at("", 0)
+    {
+        return Some(m);
     }
     let c = s[i..].chars().next()?;
     if ws(c) || c == '(' {
@@ -417,14 +417,14 @@ pub(super) fn from_html(data: &[u8]) -> Conv {
 fn page_title(text: &str) -> Option<String> {
     let mut lx = Lexer::new(text, false);
     while let Some(t) = lx.next() {
-        if let Tok::Start { name, .. } = t {
-            if name.eq_ignore_ascii_case("title") {
-                let content = lx.raw_text("title");
-                if content.chars().count() > 500 {
-                    return None;
-                }
-                return Some(unescape(content).trim().to_string());
+        if let Tok::Start { name, .. } = t
+            && name.eq_ignore_ascii_case("title")
+        {
+            let content = lx.raw_text("title");
+            if content.chars().count() > 500 {
+                return None;
             }
+            return Some(unescape(content).trim().to_string());
         }
     }
     None
