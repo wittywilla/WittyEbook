@@ -124,8 +124,8 @@ fn sheet(s: &str, host: bool, img: ImageFn<'_>, depth: usize, out: &mut String) 
         }
         let stop = find_top(trimmed, b";{}");
         let stopper = trimmed.as_bytes().get(stop).copied();
-        if trimmed.starts_with('@') {
-            let name_end = trimmed[1..].find(|c: char| !(c.is_ascii_alphabetic() || c == '-')).map_or(trimmed.len(), |k| k + 1);
+        if let Some(after_at) = trimmed.strip_prefix('@') {
+            let name_end = after_at.find(|c: char| !(c.is_ascii_alphabetic() || c == '-')).map_or(trimmed.len(), |k| k + 1);
             let name = trimmed[1..name_end].to_ascii_lowercase();
             let prelude = &trimmed[..stop];
             match stopper {

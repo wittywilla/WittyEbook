@@ -19,6 +19,10 @@
 //! assert_eq!(book.search("words", 10).len(), 1);
 //! ```
 
+// The code keeps the shape of the Go it was ported from, with its nested conditions side by side with
+// their Go originals; collapsing each into a let chain would make them harder to compare.
+#![allow(clippy::collapsible_if)]
+
 mod convert;
 mod css;
 mod epub;
