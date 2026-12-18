@@ -1,0 +1,309 @@
+//! Reads books for WittyEbook, in pure Rust with no network and no async.
+//!
+//! An EPUB is read straight from a [`Source`] (random access, so the host can answer from ranged
+//! reads): its archive directory, its package and contents, and then one chapter at a time. The
+//! other formats (Kindle and Palm books, FictionBook, Word, OpenDocument, Rich Text, Markdown, web
+//! pages and plain text) are converted to chapters the same way the Go server did, and are then
+//! read through the same calls.
+//!
+//! Every input is hostile. Each limit has a named number in [`limits`]; nothing here allocates
+//! what a file merely claims; a damaged book is an [`Error`], never a panic.
+//!
+//! ```
+//! use witty_ebook::{Book, Format};
+//! let book = Book::open_bytes(b"Chapter 1\n\nSome words here.".to_vec(), Format::Txt).unwrap();
+//! let info = book.info();
+//! assert_eq!(info.spine.len(), 1);
+//! let html = book.chapter(&info.spine[0]).unwrap();
+//! assert!(html.contains("Some words here."));
+//! assert_eq!(book.search("words", 10).len(), 1);
+//! ```
+
+mod convert;
+mod css;
+mod epub;
+mod error;
+pub mod limits;
+mod markup;
+mod reading;
+mod sanitize;
+mod source;
+#[cfg(test)]
+mod tests;
+mod util;
+mod zip;
+
+use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::sync::{Arc, OnceLock};
+
+pub use error::{Error, Result};
+pub use markup::decode_text;
+pub use source::{MAX_READ, Source};
+
+/// A book format, by what the server calls it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Format {
+    /// EPUB.
+    Epub,
+    /// Plain text.
+    Txt,
+    /// Markdown.
+    Md,
+    /// A web page.
+    Html,
+    /// Rich Text.
+    Rtf,
+    /// FictionBook (plain or zipped).
+    Fb2,
+    /// Word (2007 and later).
+    Docx,
+    /// OpenDocument text.
+    Odt,
+    /// Word 97 to 2003.
+    Doc,
+    /// Kindle and Palm books without copy protection (MOBI, AZW, AZW3, PDB).
+    Mobi,
+}
+
+impl Format {
+    /// The format of a registry id (`epub`, `txt`, `md`, `html`, `rtf`, `fb2`, `docx`, `odt`,
+    /// `doc`, `mobi`, `azw`, `azw3`, `pdb`), in lower case.
+    pub fn from_id(id: &str) -> Option<Format> {
+        Some(match id {
+            "epub" => Format::Epub,
+            "txt" => Format::Txt,
+            "md" => Format::Md,
+            "html" => Format::Html,
+            "rtf" => Format::Rtf,
+            "fb2" => Format::Fb2,
+            "docx" => Format::Docx,
+            "odt" => Format::Odt,
+            "doc" => Format::Doc,
+            "mobi" | "azw" | "azw3" | "pdb" => Format::Mobi,
+            _ => return None,
+        })
+    }
+
+    /// True for a format that is converted rather than read as it is (everything but EPUB).
+    pub fn is_converted(self) -> bool {
+        self != Format::Epub
+    }
+
+    /// The source size this format may have.
+    fn max_input(self) -> u64 {
+        match self {
+            Format::Txt | Format::Md | Format::Rtf | Format::Html | Format::Fb2 => limits::MAX_PLAIN_INPUT,
+            _ => limits::MAX_INPUT,
+        }
+    }
+}
+
+/// One entry of the table of contents.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TocEntry {
+    /// The title, without indentation.
+    pub title: String,
+    /// The chapter's path as [`Info::spine`] has it, with a `#` part when it names a place in it.
+    pub path: String,
+    /// Entries under this one, up to [`limits::MAX_TOC_DEPTH`] levels in all.
+    pub children: Vec<TocEntry>,
+}
+
+/// What a reader needs to lay a book out.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Info {
+    /// The chapters in reading order, as the paths [`Book::chapter`] takes.
+    pub spine: Vec<String>,
+    /// The table of contents.
+    pub toc: Vec<TocEntry>,
+    /// The words in each chapter of the spine, for "time left".
+    pub words: Vec<u32>,
+    /// The book's title ("" when it says none).
+    pub title: String,
+    /// The author ("" when none).
+    pub author: String,
+    /// The language ("" when none).
+    pub language: String,
+}
+
+/// One match of a search.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Hit {
+    /// The index of the chapter in [`Info::spine`].
+    pub chapter: usize,
+    /// The match with some text around it.
+    pub snippet: String,
+    /// The matched text as written in the book.
+    pub quote: String,
+    /// A little of the text before it.
+    pub prefix: String,
+}
+
+enum Kind {
+    Epub(epub::Epub),
+    Converted(convert::Conv),
+}
+
+/// An open book.
+pub struct Book {
+    src: Arc<dyn Source + Send + Sync>,
+    kind: Kind,
+    words: OnceLock<Vec<u32>>,
+}
+
+fn guarded<T>(f: impl FnOnce() -> Result<T>) -> Result<T> {
+    match catch_unwind(AssertUnwindSafe(f)) {
+        Ok(r) => r,
+        Err(_) => Err(Error::Damaged),
+    }
+}
+
+fn converted_name(i: usize) -> String {
+    format!("c{:04}.xhtml", i + 1)
+}
+
+impl Book {
+    /// Opens a book. An EPUB reads only its archive directory and package; any other format is read
+    /// whole (up to [`limits::MAX_INPUT`], or [`limits::MAX_PLAIN_INPUT`] for the text formats) and
+    /// converted. A book with copy protection is [`Error::Protected`]; one with a password,
+    /// [`Error::Encrypted`].
+    pub fn open(source: impl Source + Send + Sync + 'static, format: Format) -> Result<Book> {
+        let src: Arc<dyn Source + Send + Sync> = Arc::new(source);
+        let kind = guarded(|| {
+            if format == Format::Epub {
+                return Ok(Kind::Epub(epub::Epub::open(&*src)?));
+            }
+            let data = source::read_all(&*src, format.max_input())?;
+            Ok(Kind::Converted(convert::convert(&data, format)?))
+        })?;
+        Ok(Book { src, kind, words: OnceLock::new() })
+    }
+
+    /// [`Book::open`] on bytes in memory.
+    pub fn open_bytes(bytes: Vec<u8>, format: Format) -> Result<Book> {
+        Book::open(bytes, format)
+    }
+
+    /// The details, spine, contents and word counts. The first call reads every chapter's text (within
+    /// [`limits::BOOK_BUDGET`]); later calls reuse the counts.
+    pub fn info(&self) -> Info {
+        let words = self.words().clone();
+        match &self.kind {
+            Kind::Epub(e) => Info { words, ..e.info() },
+            Kind::Converted(c) => Info {
+                spine: (0..c.chapters.len()).map(converted_name).collect(),
+                toc: c.chapters.iter().enumerate().map(|(i, ch)| TocEntry { title: ch.title.clone(), path: converted_name(i), children: Vec::new() }).collect(),
+                words,
+                title: c.title.clone(),
+                author: c.author.clone(),
+                language: c.language.clone(),
+            },
+        }
+    }
+
+    fn spine_len(&self) -> usize {
+        match &self.kind {
+            Kind::Epub(e) => e.spine.len(),
+            Kind::Converted(c) => c.chapters.len(),
+        }
+    }
+
+    fn words(&self) -> &Vec<u32> {
+        self.words.get_or_init(|| {
+            let mut budget = limits::BOOK_BUDGET;
+            (0..self.spine_len()).map(|i| reading::count_words(&self.text(i, &mut budget))).collect()
+        })
+    }
+
+    /// The readable text of chapter `chapter` of the spine, as a search or a word count sees it: it
+    /// takes what it reads off `budget` (bytes) and is empty once that has run out or the chapter
+    /// can't be read. Share one budget (start it at [`limits::BOOK_BUDGET`]) across a request.
+    pub fn text(&self, chapter: usize, budget: &mut i64) -> String {
+        if *budget <= 0 {
+            return String::new();
+        }
+        let r = catch_unwind(AssertUnwindSafe(|| match &self.kind {
+            Kind::Epub(e) => {
+                let Some(path) = e.spine.get(chapter) else { return String::new() };
+                let Some(idx) = e.entry(path) else { return String::new() };
+                let cap = reading::chapter_cap(*budget);
+                let Ok(bytes) = e.zip.read_prefix(&*self.src, idx, cap) else { return String::new() };
+                *budget -= bytes.len() as i64;
+                reading::plain_text(&markup::decode_text(&bytes))
+            }
+            Kind::Converted(c) => {
+                let Some(ch) = c.chapters.get(chapter) else { return String::new() };
+                let mut n = reading::chapter_cap(*budget).min(ch.body.len());
+                while !ch.body.is_char_boundary(n) {
+                    n -= 1;
+                }
+                *budget -= n as i64;
+                reading::plain_text(&ch.body[..n])
+            }
+        }));
+        r.unwrap_or_default()
+    }
+
+    /// A chapter (a path of [`Info::spine`], or another document of an EPUB) as safe HTML: no
+    /// script, frame, object, embed, event handler or `javascript:` link; its styles and pictures
+    /// inline, pictures as `data:` addresses. At most [`limits::MAX_CHAPTER_OUTPUT`] bytes: past it
+    /// pictures are left out rather than failing. See [`epub`'s notes](crate#chapters) for how an
+    /// EPUB's own styles are kept.
+    ///
+    /// # Chapters
+    ///
+    /// Where the Go server served an EPUB's files one by one, this inlines them in the chapter.
+    pub fn chapter(&self, path: &str) -> Result<String> {
+        guarded(|| match &self.kind {
+            Kind::Epub(e) => e.chapter(&*self.src, path),
+            Kind::Converted(c) => {
+                let p = path.split('#').next().unwrap_or("");
+                let i = (0..c.chapters.len()).find(|&i| converted_name(i) == p).ok_or(Error::NotFound)?;
+                let mut env = ConvEnv { conv: c, pictures: 0 };
+                Ok(sanitize::sanitize(&c.chapters[i].body, &mut env, limits::MAX_CHAPTER_OUTPUT))
+            }
+        })
+    }
+
+    /// Finds text in the book (case-insensitive), at most `max` hits (never more than
+    /// [`limits::MAX_HITS`]). A query shorter than two characters finds nothing.
+    pub fn search(&self, q: &str, max: usize) -> Vec<Hit> {
+        let Some(q) = reading::clean_query(q) else { return Vec::new() };
+        let max = max.min(limits::MAX_HITS);
+        let mut hits = Vec::new();
+        let mut budget = limits::BOOK_BUDGET;
+        for ci in 0..self.spine_len() {
+            if hits.len() >= max {
+                break;
+            }
+            let text = self.text(ci, &mut budget);
+            reading::search_text(ci, &text, &q, max, &mut hits);
+        }
+        hits
+    }
+}
+
+/// A converted chapter's pictures, put inline when the chapter is asked for.
+struct ConvEnv<'a> {
+    conv: &'a convert::Conv,
+    pictures: usize,
+}
+
+impl sanitize::Env for ConvEnv<'_> {
+    fn image(&mut self, src: &str, used: usize) -> Option<String> {
+        let name = src.strip_prefix("images/")?;
+        if self.pictures >= limits::MAX_CHAPTER_PICTURES {
+            return None;
+        }
+        let img = self.conv.images.iter().find(|i| i.name == name)?;
+        if img.data.len() > limits::MAX_CHAPTER_PICTURE {
+            return None;
+        }
+        let url = format!("data:{};base64,{}", img.mime, util::b64_encode(&img.data));
+        if used + url.len() > limits::MAX_CHAPTER_OUTPUT {
+            return None;
+        }
+        self.pictures += 1;
+        Some(url)
+    }
+}

@@ -1,0 +1,201 @@
+//! Books in formats a reader can't show directly, turned into chapters it can: Kindle (MOBI, AZW,
+//! KF8) and Palm books, FictionBook, Word (DOCX and DOC), OpenDocument, Rich Text, Markdown, web
+//! pages and plain text.
+//!
+//! Every input is treated as hostile. Sizes are checked against what was really read, allocations
+//! are bounded, every archive entry has a limit, and everything that ends up in a chapter has been
+//! through the sanitiser: no scripts, no styles that can reach out, no links but to the web, no
+//! images but the book's own. Books with copy protection are refused with
+//! [`Error::Protected`](crate::Error::Protected). Nothing here removes it.
+//!
+//! The Go server wrote the result out as an EPUB (`WriteEPUB`); here the chapters are served
+//! directly (see PORT.md).
+
+use crate::error::{Error, Result};
+use crate::limits::*;
+use crate::markup::{Lexer, Tok, local, unescape};
+use crate::util::image_type;
+use crate::{Format, markup};
+
+mod doc;
+mod fb2;
+pub(crate) mod mobi;
+mod office;
+mod rtf;
+mod text;
+
+/// One file of the book: `body` is sanitised XHTML, the inside of a body tag.
+#[derive(Debug, Clone)]
+pub(crate) struct Chapter {
+    pub title: String,
+    pub body: String,
+}
+
+/// A picture of the book, stored under `images/<name>`.
+#[derive(Debug, Clone)]
+pub(crate) struct Image {
+    pub name: String,
+    pub mime: &'static str,
+    pub data: Vec<u8>,
+}
+
+/// What a conversion produces.
+#[derive(Debug, Default)]
+pub(crate) struct Conv {
+    pub title: String,
+    pub author: String,
+    pub language: String,
+    pub description: String,
+    pub date: String,
+    pub chapters: Vec<Chapter>,
+    pub images: Vec<Image>,
+    /// Names the image that is the book's cover ("" = none).
+    pub cover: String,
+    image_bytes: usize,
+}
+
+impl Conv {
+    /// Keeps a picture if its bytes really are one of the kinds a browser shows, and returns its
+    /// stored name ("" when it was refused). SVG never qualifies: as a picture in a chapter it
+    /// could carry a script.
+    pub fn add_image(&mut self, data: Vec<u8>) -> String {
+        let Some((mime, ext)) = image_type(&data) else { return String::new() };
+        if data.len() > MAX_IMAGE || self.images.len() >= MAX_IMAGES || self.image_bytes + data.len() > MAX_IMAGES_SUM {
+            return String::new();
+        }
+        let name = format!("{:05}{}", self.images.len() + 1, ext);
+        self.image_bytes += data.len();
+        self.images.push(Image { name: name.clone(), mime, data });
+        name
+    }
+
+    /// Adds a chapter when it holds anything.
+    pub fn add_chapter(&mut self, title: &str, body: &str) {
+        if body.trim().is_empty() || self.chapters.len() >= MAX_CHAPTERS {
+            return;
+        }
+        let mut title = title.to_string();
+        if title.is_empty() {
+            title = first_heading(body);
+        }
+        if title.is_empty() {
+            title = format!("Part {}", self.chapters.len() + 1);
+        }
+        self.chapters.push(Chapter { title, body: body.to_string() });
+    }
+}
+
+/// The text of the first `<h1>` to `<h3>`, without its tags, at most 120 bytes.
+pub(crate) fn first_heading(body: &str) -> String {
+    let b = body.as_bytes();
+    let mut i = 0;
+    let start = loop {
+        let Some(k) = b[i..].iter().position(|&c| c == b'<') else { return String::new() };
+        let at = i + k;
+        if b.len() > at + 2 && (b[at + 1] | 0x20) == b'h' && (b'1'..=b'3').contains(&b[at + 2]) {
+            break at;
+        }
+        i = at + 1;
+    };
+    let Some(gt) = b[start..].iter().position(|&c| c == b'>') else { return String::new() };
+    let inner_start = start + gt + 1;
+    // The closing tag: "</h" and 1, 2 or 3, then ">".
+    let mut j = inner_start;
+    let inner_end = loop {
+        let Some(k) = b[j..].iter().position(|&c| c == b'<') else { return String::new() };
+        let at = j + k;
+        if b.len() > at + 4 && b[at + 1] == b'/' && (b[at + 2] | 0x20) == b'h' && (b'1'..=b'3').contains(&b[at + 3]) && b[at + 4] == b'>' {
+            break at;
+        }
+        j = at + 1;
+    };
+    let t = unescape(&strip_angle(&body[inner_start..inner_end])).trim().to_string();
+    let mut n = t.len().min(120);
+    while !t.is_char_boundary(n) {
+        n -= 1;
+    }
+    t[..n].to_string()
+}
+
+/// Takes out everything between `<` and `>`.
+pub(crate) fn strip_angle(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    let mut rest = s;
+    while let Some(lt) = rest.find('<') {
+        out.push_str(&rest[..lt]);
+        match rest[lt..].find('>') {
+            Some(gt) => rest = &rest[lt + gt + 1..],
+            None => {
+                out.push_str(&rest[lt..]);
+                return out;
+            }
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
+/// Converts the bytes of a book of a format. A panic from a decoder costs this book, not the host.
+pub(crate) fn convert(data: &[u8], format: Format) -> Result<Conv> {
+    let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| convert_inner(data, format)));
+    match r {
+        Ok(r) => r,
+        Err(_) => Err(Error::Damaged),
+    }
+}
+
+fn convert_inner(data: &[u8], format: Format) -> Result<Conv> {
+    let book = match format {
+        Format::Txt => text::from_text(data),
+        Format::Md => text::from_markdown(data),
+        Format::Html => text::from_html(data),
+        Format::Rtf => rtf::from_rtf(data),
+        Format::Fb2 => fb2::from_fb2(data)?,
+        Format::Docx => office::from_docx(data)?,
+        Format::Odt => office::from_odt(data)?,
+        Format::Doc => doc::from_doc(data)?,
+        Format::Mobi => mobi::from_mobi(data)?,
+        Format::Epub => return Err(Error::Unsupported),
+    };
+    if book.chapters.is_empty() {
+        return Err(Error::NoText);
+    }
+    Ok(book)
+}
+
+/// XML events where an empty element is a start followed by an end, as Go's decoder gave them.
+pub(crate) struct XmlEvents<'a> {
+    lx: Lexer<'a>,
+    pending: Option<&'a str>,
+}
+
+/// Reads XML (however it is broken) as events; a book keeps what was read before a damage.
+pub(crate) fn xml_events(text: &str) -> XmlEvents<'_> {
+    XmlEvents { lx: Lexer::new(text, true), pending: None }
+}
+
+impl<'a> Iterator for XmlEvents<'a> {
+    type Item = Tok<'a>;
+    fn next(&mut self) -> Option<Tok<'a>> {
+        if let Some(name) = self.pending.take() {
+            return Some(Tok::End { name });
+        }
+        match self.lx.next()? {
+            Tok::Start { name, attrs, self_closing: true } => {
+                self.pending = Some(name);
+                Some(Tok::Start { name, attrs, self_closing: false })
+            }
+            t => Some(t),
+        }
+    }
+}
+
+/// An attribute by local name, as a string ("" if none).
+pub(crate) fn attr_or_empty(attrs: &[markup::Attr<'_>], name: &str) -> String {
+    markup::attr_local(attrs, name).unwrap_or_default()
+}
+
+/// The local name of a tag.
+pub(crate) fn lname(name: &str) -> &str {
+    local(name)
+}
