@@ -263,29 +263,27 @@ fn protection(zip: &Zip, src: &dyn Source) -> Result<()> {
     let mut elements = 0usize;
     for t in Lexer::new(&text, true) {
         match t {
-            Tok::Start { name, attrs, .. } => match {
+            Tok::Start { name, attrs, .. } => {
                 elements += 1;
-                local(name)
-            } {
-                "EncryptedData" => cur = Some(Data { algo: String::new(), uri: String::new() }),
-                "EncryptionMethod" => {
-                    if let Some(c) = cur.as_mut() {
-                        c.algo = attr_local(&attrs, "Algorithm").unwrap_or_default();
-                    }
-                }
-                "CipherReference" => {
-                    if let Some(c) = cur.as_mut() {
-                        c.uri = attr_local(&attrs, "URI").unwrap_or_default();
-                    }
-                }
-                _ => {}
-            },
-            Tok::End { name } => {
-                if local(name) == "EncryptedData" {
-                    if let Some(c) = cur.take() {
-                        if data.len() < MAX_ZIP_ENTRIES {
-                            data.push(c);
+                match local(name) {
+                    "EncryptedData" => cur = Some(Data { algo: String::new(), uri: String::new() }),
+                    "EncryptionMethod" => {
+                        if let Some(c) = cur.as_mut() {
+                            c.algo = attr_local(&attrs, "Algorithm").unwrap_or_default();
                         }
+                    }
+                    "CipherReference" => {
+                        if let Some(c) = cur.as_mut() {
+                            c.uri = attr_local(&attrs, "URI").unwrap_or_default();
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            Tok::End { name } if local(name) == "EncryptedData" => {
+                if let Some(c) = cur.take() {
+                    if data.len() < MAX_ZIP_ENTRIES {
+                        data.push(c);
                     }
                 }
             }

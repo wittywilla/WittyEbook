@@ -277,11 +277,7 @@ impl San<'_, '_> {
             "tr" => self.close_nearest(&["tr"], &|n| matches!(n, "table" | "thead" | "tbody" | "tfoot")),
             "thead" | "tbody" | "tfoot" => self.close_nearest(&["thead", "tbody", "tfoot"], &|n| n == "table"),
             "a" => self.close_nearest(&["a"], &cell_barrier),
-            "rt" | "rp" => {
-                if self.stack.last().is_some_and(|n| matches!(*n, "rt" | "rp")) {
-                    self.pop_to(self.stack.len() - 1);
-                }
-            }
+            "rt" | "rp" if self.stack.last().is_some_and(|n| matches!(*n, "rt" | "rp")) => self.pop_to(self.stack.len() - 1),
             _ => {}
         }
     }
