@@ -384,7 +384,7 @@ fn kf8_parts(text: &str) -> Vec<String> {
 
 /// Unpacks the text records of a section.
 fn mobi_text(db: &Palm<'_>, h: &Header, base: isize) -> Result<String> {
-    if h.text_records == 0 || base as usize + h.text_records >= db.count() + 1 {
+    if h.text_records == 0 || base as usize + h.text_records > db.count() {
         return Err(Error::Damaged);
     }
     let mut huff = None;

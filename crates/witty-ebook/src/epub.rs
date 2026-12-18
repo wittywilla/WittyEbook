@@ -259,9 +259,13 @@ fn protection(zip: &Zip, src: &dyn Source) -> Result<()> {
     }
     let mut data: Vec<Data> = Vec::new();
     let mut cur: Option<Data> = None;
+    let mut elements = 0usize;
     for t in Lexer::new(&text, true) {
         match t {
-            Tok::Start { name, attrs, .. } => match local(name) {
+            Tok::Start { name, attrs, .. } => match {
+                elements += 1;
+                local(name)
+            } {
                 "EncryptedData" => cur = Some(Data { algo: String::new(), uri: String::new() }),
                 "EncryptionMethod" => {
                     if let Some(c) = cur.as_mut() {
@@ -286,6 +290,10 @@ fn protection(zip: &Zip, src: &dyn Source) -> Result<()> {
             }
             _ => {}
         }
+    }
+    if elements == 0 {
+        // Not XML at all: a list that can't be read.
+        return looks_locked(zip, src);
     }
     for d in data {
         let target = percent_decode(&d.uri);
