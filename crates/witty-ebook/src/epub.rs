@@ -14,7 +14,7 @@ use crate::limits::*;
 use crate::markup::{Lexer, Tok, attr_local, decode_text, local, unescape};
 use crate::sanitize::{Env, sanitize};
 use crate::source::Source;
-use crate::util::{b64_encode, book_image_type, clean_path, dir_of, ext_of, join_path, percent_decode};
+use crate::util::{b64_encode, book_image_type, dir_of, ext_of, join_path, percent_decode};
 use crate::zip::Zip;
 use crate::{Info, TocEntry};
 

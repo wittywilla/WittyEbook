@@ -13,7 +13,7 @@
 
 use crate::error::{Error, Result};
 use crate::limits::*;
-use crate::markup::{Lexer, Tok, local, unescape};
+use crate::markup::{Lexer, Tok, unescape};
 use crate::util::image_type;
 use crate::{Format, markup};
 
@@ -193,9 +193,4 @@ impl<'a> Iterator for XmlEvents<'a> {
 /// An attribute by local name, as a string ("" if none).
 pub(crate) fn attr_or_empty(attrs: &[markup::Attr<'_>], name: &str) -> String {
     markup::attr_local(attrs, name).unwrap_or_default()
-}
-
-/// The local name of a tag.
-pub(crate) fn lname(name: &str) -> &str {
-    local(name)
 }

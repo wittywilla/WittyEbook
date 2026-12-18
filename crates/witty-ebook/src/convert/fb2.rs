@@ -2,7 +2,7 @@
 
 use std::collections::HashMap;
 
-use super::office::{open_zip, zip_bytes};
+use super::office::open_zip;
 use super::{Conv, attr_or_empty, xml_events};
 use crate::error::{Error, Result};
 use crate::limits::*;

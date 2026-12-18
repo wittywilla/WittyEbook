@@ -139,7 +139,7 @@ impl Zip {
                     }
                     if id == 1 {
                         let mut q = body;
-                        let mut next_u64 = |q: &mut usize| {
+                        let next_u64 = |q: &mut usize| {
                             let v = u64_at(&cd, *q).filter(|_| *q + 8 <= body + sz);
                             *q += 8;
                             v
