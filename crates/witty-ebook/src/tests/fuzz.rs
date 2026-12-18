@@ -21,7 +21,7 @@ impl Rng {
 
 fn seeds() -> Vec<(Format, Vec<u8>)> {
     let fb2 = format!(
-        r#"<FictionBook xmlns:l="x"><description><title-info><book-title>T</book-title></title-info></description><body><section><title><p>x</p></title><p>y <image l:href="#c.png"/></p></section></body><binary id="c.png" content-type="image/png">{PNG_B64}</binary></FictionBook>"#
+        r##"<FictionBook xmlns:l="x"><description><title-info><book-title>T</book-title></title-info></description><body><section><title><p>x</p></title><p>y <image l:href="#c.png"/></p></section></body><binary id="c.png" content-type="image/png">{PNG_B64}</binary></FictionBook>"##
     );
     vec![
         (Format::Epub, sample_epub()),
