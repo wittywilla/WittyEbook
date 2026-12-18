@@ -256,12 +256,11 @@ impl Book {
     /// A chapter (a path of [`Info::spine`], or another document of an EPUB) as safe HTML: no
     /// script, frame, object, embed, event handler or `javascript:` link; its styles and pictures
     /// inline, pictures as `data:` addresses. At most [`limits::MAX_CHAPTER_OUTPUT`] bytes: past it
-    /// pictures are left out rather than failing. See [`epub`'s notes](crate#chapters) for how an
-    /// EPUB's own styles are kept.
+    /// fonts and pictures are left out rather than failing.
     ///
-    /// # Chapters
-    ///
-    /// Where the Go server served an EPUB's files one by one, this inlines them in the chapter.
+    /// Where the Go server served an EPUB's files one by one (`handleEPUBFile`), this inlines them
+    /// in the chapter; an EPUB chapter keeps its classes, ids, `lang`, `dir`, `epub:type`, `role`
+    /// and inline styles, and its linked style sheets come first as one `<style>` block.
     pub fn chapter(&self, path: &str) -> Result<String> {
         guarded(|| match &self.kind {
             Kind::Epub(e) => e.chapter(&*self.src, path),
