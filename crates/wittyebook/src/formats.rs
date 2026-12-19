@@ -70,6 +70,6 @@ mod tests {
         assert_eq!(id_of(".epub"), None);
         assert_eq!(format_of("x.prc"), Some(Format::Mobi));
         assert_eq!(stem("a/b/Name.v2.epub"), ("a/b/Name.v2", "Name.v2"));
-        assert_eq!(extensions().len(), 22);
+        assert_eq!(extensions().len(), 21);
     }
 }

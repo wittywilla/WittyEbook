@@ -85,7 +85,11 @@ pub async fn get<H: Hosting>(host: &H, db: &Db, who: &Who) -> Result<Value, Fail
             values.insert(k, v);
         }
     }
-    Ok(json!({"values": values, "dictionary": crate::define::dictionary_on(host).await}))
+    // The study tools' choices are WittyInk's, the same in every reader; without it the reader has its defaults.
+    if let Some(ink) = host.ink_fetch().await {
+        values.extend(ink.into_iter().filter(|(k, _)| witty_ink::is_ink_key(k)));
+    }
+    Ok(json!({"values": values, "define": crate::define::dictionary_on(host).await}))
 }
 
 /// PUT: keeps the settings, replacing what the reader kept. The page's rows go to the server, which
@@ -99,12 +103,20 @@ pub async fn put<H: Hosting>(host: &H, db: &Db, who: &Who, body: &[u8]) -> Resul
     if serde_json::to_vec(values).map_or(0, |b| b.len()) > MOST_SETTINGS {
         return Err(Fail::limit("the settings are more than 16 KB"));
     }
-    let (rows, rest) = split(values);
+    // The study tools' choices go to WittyInk first: a value it refuses is refused whole, and nothing is kept.
+    let (ink, own): (BTreeMap<String, Value>, BTreeMap<String, Value>) =
+        witty_ink::split(values.iter().map(|(k, v)| (k.clone(), v.clone())).collect());
+    host.ink_store(ink).await?;
+    let own: Map<String, Value> = own.into_iter().collect();
+    let (rows, rest) = split(&own);
     db.put_settings(who.id, &Value::Object(rest).to_string())?;
     if !rows.is_empty() {
         host.set_my_settings(rows).await?;
     }
-    Ok(json!({}))
+    get(host, db, who).await.map(|mut a| {
+        a.as_object_mut().map(|o| o.remove("define"));
+        a
+    })
 }
 
 #[cfg(test)]

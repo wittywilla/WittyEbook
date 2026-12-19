@@ -29,10 +29,10 @@ pub const ROUTES: &[(&str, &str, &str)] = &[
     ("GET", "/reader/{item}/annotations", "listAnnotations"),
     ("POST", "/reader/{item}/annotations", "addAnnotation"),
     ("PUT", "/reader/{item}/annotations/{id}", "updateAnnotation"),
-    ("DELETE", "/reader/{item}/annotations/{id}", "deleteAnnotation"),
+    ("DELETE", "/reader/{item}/annotations/{id}", "removeAnnotation"),
     ("GET", "/reader/settings", "getReaderSettings"),
     ("PUT", "/reader/settings", "putReaderSettings"),
-    ("GET", "/reader/define", "defineWord"),
+    ("GET", "/reader/define", "define"),
 ];
 
 /// What the routes share.

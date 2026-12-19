@@ -21,6 +21,13 @@
       "why": "Keeps each person's notes, bookmarks and reader settings in a database of its own."
     },
     {
+      "capability": "features.use",
+      "features": [
+        "reader.ink"
+      ],
+      "why": "Gets the person's handwriting and highlight choices from WittyInk, so one setting covers every reader."
+    },
+    {
       "capability": "library.read",
       "why": "Finds a book's files and checks that a person may open the book before it shows or keeps anything for them."
     },
@@ -159,5 +166,12 @@
         "clipboard-write"
       ]
     }
-  }
+  },
+  "uses": [
+    {
+      "name": "reader.ink",
+      "range": ">=1.0.0 <2.0.0",
+      "optional": true
+    }
+  ]
 }

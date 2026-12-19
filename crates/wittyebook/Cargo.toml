@@ -18,6 +18,7 @@ tokio = { version = "1", features = ["macros", "rt", "sync"] }
 tracing = "0.1"
 ureq = { version = "3", default-features = false, features = ["rustls"] }
 witty = { git = "https://github.com/wittywilla/WittyModule", rev = "ac2013ed3f3ed406ed2718d278d5e81e1fc5fdd3" }
+witty-ink = { git = "https://github.com/wittywilla/WittyInk", rev = "8b5da944cd25ac7c0ba7ad0c0820423a804d4a1e" }
 witty-ebook = { path = "../witty-ebook" }
 
 [dev-dependencies]

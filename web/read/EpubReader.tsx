@@ -23,7 +23,6 @@ import { turnFor } from './turnKeys'
 import { clearSelection, loadChapter, mountBox, offsetAtPoint, origin, selectedRange, textIndex, type Box, type TextIdx } from './chapterBox'
 import { isNoteLink, resolveLink } from './links'
 import { fromLocator, locator } from './locator'
-import { copyText, openOutside } from './hostApi'
 
 // WittyEbook: the EPUB reader. Book view (two pages side by side), one page or
 // scrolling; the reader's own typography and page colours; brightness and
@@ -75,17 +74,17 @@ const toSettings = (p: Prefs) => ({
   brightness: Math.round(p.brightness * 100), warmth: Math.round((p.warmth / 0.45) * 100),
 })
 function loadPrefs(host?: ReaderHost): Prefs {
-  return fromSettings(host?.settings?.get('wittyebook'), DEF)
+  return fromSettings(host?.settings?.get(), DEF)
 }
 // 0.9 kept the reader's choices in the browser's storage. A view has no storage to reach when its page
 // has no origin, and where it has, what was kept is saved once as the person's settings.
 export function migrate(host: ReaderHost, storage: Pick<Storage, 'getItem'> | undefined = (() => { try { return localStorage } catch { return undefined } })()) {
-  const now = host.settings?.get('wittyebook') ?? {}
+  const now = host.settings?.get() ?? {}
   if (now.migrated === 1 || !storage) return
   let old: Partial<Prefs> | null = null
   try { old = JSON.parse(storage.getItem(PREFS_KEY) || 'null') } catch { /* nothing usable */ }
   if (!old || typeof old !== 'object') return
-  host.settings?.save('wittyebook', { ...toSettings(fromSettings(undefined, { ...DEF, ...old })), migrated: 1 })
+  host.settings?.save({ ...toSettings(fromSettings(undefined, { ...DEF, ...old })), migrated: 1 })
 }
 const fmtMin = (m: number) => (m < 1 ? 'less than a minute' : m < 60 ? `${Math.round(m)} min` : `${Math.floor(m / 60)} h ${Math.round(m % 60)} min`)
 // A link target inside the book, relative to the chapter it is in.
@@ -167,7 +166,7 @@ export default function EpubReader() {
   const words = info.words.length === spine.length ? info.words : spine.map(() => 0)
   const totalWords = words.reduce((a, b) => a + b, 0) || 1
   const [p, setP] = useState(() => loadPrefs(host))
-  const savePrefs = useMemo(() => laterSaver(host.settings ? (v) => host.settings!.save('wittyebook', v) : undefined), [host])
+  const savePrefs = useMemo(() => laterSaver((v) => host.settings.save(v)), [host])
   const at = fromLocator(host.start, spine.length)
   const [chapter, setChapter] = useState(at.chapter)
   const [page, setPage] = useState(0)
@@ -471,7 +470,7 @@ export default function EpubReader() {
   // book), and web links open outside (the page itself never navigates).
   const followLink = (a: HTMLAnchorElement) => {
     const t = resolveLink(spine, chapter, a.getAttribute('href') || '')
-    if (t.kind === 'outside') { void openOutside(t.url); return }
+    if (t.kind === 'outside') { void host.open(t.url); return }
     if (t.kind !== 'place') return
     const { chapter: c, anchor } = t
     const isNote = isNoteLink(a.getAttribute('epub:type'), a.getAttribute('role'), a.textContent || '')
@@ -708,8 +707,8 @@ export default function EpubReader() {
         const b = blocks[i++]
         if (paged) H.current.show?.(b)
         const u = new SpeechSynthesisUtterance(b.textContent || '')
-        u.lang = d.body.querySelector('[lang]')?.getAttribute('lang') || info.language || document.documentElement.lang || navigator.language || 'en'
-        u.rate = Number(settingEnum(host.settings?.get('wittyebook')?.readAloudSpeed, ['0.75', '1', '1.25', '1.5', '2'] as const, '1'))
+        u.lang = d.body.querySelector('[lang]')?.getAttribute('lang') || (info as { language?: string }).language || document.documentElement.lang || navigator.language || 'en'
+        u.rate = Number(settingEnum(host.settings?.get()?.readAloudSpeed, ['0.75', '1', '1.25', '1.5', '2'] as const, '1'))
         u.onend = next
         u.onerror = () => setSpeaking(false)
         synth.speak(u)
@@ -832,7 +831,7 @@ export default function EpubReader() {
 
       {panel && (
         <Sheet title={panelTitle[panel]} onClose={() => setPanel(null)}
-          actions={panel === 'notes' && anns.length > 0 ? <button className="btn sm ghost" onClick={() => exportNotes(it, anns, labels, chapterName)} title="Save as Markdown">Export</button> : undefined}>
+          actions={panel === 'notes' && anns.length > 0 ? <button className="btn sm ghost" onClick={() => exportNotes(host, it, anns, labels, chapterName)} title="Save as Markdown">Export</button> : undefined}>
           {panel === 'contents' && toc.map((t, i) => {
             const [file, anchor] = t.href.split('#')
             const c = spine.findIndex((s) => s === file)
@@ -896,14 +895,14 @@ export default function EpubReader() {
       {sel && (
         <SelectionBar x={sel.x} y={sel.y} y2={sel.y2} quote={sel.quote} labels={labels} onHighlight={(c) => addHighlight(c)} onClose={() => setSel(null)}
           onNote={async () => { const s = sel; const a = await addHighlight('yellow'); if (a) setEdit({ ann: a, x: s.x, y: s.y2 ?? s.y + 20 }) }}
-          onDefine={host.define ? setDefine : undefined} onCite={() => void copyText(cite(it, sel.quote, chapterName(chapter)))} onSearch={search}
+          onDefine={host.define ? setDefine : undefined} onCite={() => void host.copy(cite(it, sel.quote, chapterName(chapter)))} onSearch={search}
           onRead={voices ? () => readAloud(sel.quote.trim().slice(0, 40)) : undefined} />
       )}
 
       {edit && (
         <HighlightEditor ann={edit.ann} x={edit.x} y={edit.y} labels={labels} onDone={() => setEdit(null)} onRemove={() => deleteAnn(edit.ann)}
           onColor={(c) => { A.update(edit.ann, { color: c }); setEdit({ ...edit, ann: { ...edit.ann, color: c } }) }} onNote={(note) => A.update(edit.ann, { note })}
-          onCite={() => void copyText(cite(it, edit.ann.quote, chapterName(edit.ann.chapter)))} />
+          onCite={() => void host.copy(cite(it, edit.ann.quote, chapterName(edit.ann.chapter)))} />
       )}
 
       {foot && (

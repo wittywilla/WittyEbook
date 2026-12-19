@@ -53,11 +53,10 @@ test('witty.json declares the view the build makes, and the page holds nothing a
 test('every route the reader calls is one api.json documents; the host\'s four are the host\'s and the rest the person\'s', () => {
   const documented = new Map()
   for (const [path, item] of Object.entries(api.paths)) for (const op of Object.values(item)) documented.set(op.operationId, { path, op })
-  const called = new Set()
-  for (const f of ['web/read/witty-reader.js', 'web/read/reader.tsx', 'web/read/EpubReader.tsx']) {
-    for (const m of readFileSync(join(root, f), 'utf8').matchAll(/\bcall\(\s*'(\w+)'/g)) called.add(m[1])
-  }
-  assert.deepEqual([...called].sort(), ['addAnnotation', 'defineWord', 'deleteAnnotation', 'getReaderSettings', 'listAnnotations', 'putReaderSettings', 'updateAnnotation'])
+  // The operation ids the pinned WittyInk kit calls (its `OP`), which are the person routes of every reader module.
+  const kit = readFileSync(join(root, 'node_modules/@wittywilla/wittyink/kit/host.ts'), 'utf8')
+  const called = new Set([...kit.slice(kit.indexOf('export const OP')).matchAll(/^\s+(\w+): '\w+',?$/gm)].map((m) => m[1]))
+  assert.deepEqual([...called].sort(), ['addAnnotation', 'define', 'getReaderSettings', 'listAnnotations', 'putReaderSettings', 'removeAnnotation', 'updateAnnotation'])
   for (const id of called) {
     assert.ok(documented.has(id), `${id} is documented`)
     assert.equal(documented.get(id).op['x-witty-auth'], 'user', `${id} is called by the view as the person`)
@@ -70,7 +69,7 @@ test('every route the reader calls is one api.json documents; the host\'s four a
   const params = (id) => (documented.get(id).op.parameters ?? []).map((p) => p.name)
   assert.deepEqual(params('readerChapter'), ['item', 'path'])
   assert.deepEqual(params('readerSearch'), ['item', 'q'])
-  assert.deepEqual(params('defineWord'), ['word'])
+  assert.deepEqual(params('define'), ['word'])
 })
 
 test('witty.json names every format and ending, the scan, the dictionary host and the person\'s settings', () => {
@@ -86,6 +85,8 @@ test('witty.json names every format and ending, the scan, the dictionary host an
   const net = manifest.permissions.find((p) => p.capability === 'network')
   assert.deepEqual([net.hosts, net.optional], [['api.dictionaryapi.dev'], true])
   assert.deepEqual([manifest.data.backup, manifest.data.personal], ['saves', true])
+  assert.ok(manifest.permissions.some((p) => p.capability === 'features.use' && p.features.includes('reader.ink')), 'WittyInk\'s study-tool choices')
+  assert.deepEqual(manifest.uses, [{ name: 'reader.ink', range: '>=1.0.0 <2.0.0', optional: true }], 'and the reader works without it')
   const rows = Object.entries(settings.properties).filter(([, v]) => v['x-witty-scope'] === 'person').map(([k]) => k).sort()
   assert.deepEqual(rows, ['brightness', 'font', 'justify', 'layout', 'lineSpacing', 'margins', 'pageColour', 'readAloudSpeed', 'textSize', 'warmth'])
   // The reader reads the same rows from EpubReader.tsx's fromSettings.

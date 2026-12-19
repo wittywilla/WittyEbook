@@ -101,12 +101,12 @@ export function fixtures(module) {
       req.on('data', (c) => (body += c))
       req.on('end', () => {
         const { operation, path = {}, body: b } = JSON.parse(body)
-        if (operation === 'getReaderSettings') return json({ values: settings, dictionary: false })
+        if (operation === 'getReaderSettings') return json({ values: settings, define: false })
         if (operation === 'putReaderSettings') { settings = b.values; return json({}) }
         if (operation === 'listAnnotations') return json({ annotations: notes })
         if (operation === 'addAnnotation') { const a = { id: next++, created: 1, itemId: 5, note: '', color: '', ...b }; notes.push(a); return json({ annotation: a }, 201) }
         if (operation === 'updateAnnotation') { Object.assign(notes.find((n) => String(n.id) === path.id) ?? {}, b); return json({}) }
-        if (operation === 'deleteAnnotation') { const i = notes.findIndex((n) => String(n.id) === path.id); if (i >= 0) notes.splice(i, 1); return json({}) }
+        if (operation === 'removeAnnotation') { const i = notes.findIndex((n) => String(n.id) === path.id); if (i >= 0) notes.splice(i, 1); return json({}) }
         return json({ error: 'unknown' }, 404)
       })
       return

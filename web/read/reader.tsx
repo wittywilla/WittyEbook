@@ -2,14 +2,14 @@
 // Copyright (C) 2026 WittyWilla and contributors
 // The reader view (views.read in witty.json): the host opens it for a book of any format the module
 // reads, and the view talks to the host only through the view bridge (witty.js), built into the
-// object WittyInk's readers were written against by the reader kit (witty-reader.js).
+// object WittyInk's readers were written against: readerHost (witty-reader.js) makes the book's part, and
+// WittyInk's adaptHost the notes, settings, definitions, copy, open and save.
 import { createRoot } from 'react-dom/client'
-import { HostContext } from '@wittywilla/wittyink'
+import { adaptHost, HostContext } from '@wittywilla/wittyink'
 import '@wittywilla/wittyink/kit.css'
 import { connect } from '../witty.js'
 import { readerHost } from './witty-reader.js'
 import EpubReader, { migrate } from './EpubReader'
-import { useBridge } from './hostApi'
 
 const root = createRoot(document.getElementById('root')!)
 
@@ -18,10 +18,9 @@ const say = (text: string) => root.render(<div className="wk-fail" role="alert">
 
 try {
   const witty = await connect()
-  useBridge(witty)
   document.documentElement.dataset.mode = witty.hello.theme?.mode ?? 'dark'
   witty.on('theme.changed', (t: { mode?: string }) => { if (t?.mode) document.documentElement.dataset.mode = t.mode })
-  const host = await readerHost(witty)
+  const host = await adaptHost(witty, await readerHost(witty))
   if (!host.epub) throw new Error('This book has no chapters to read.')
   migrate(host)
   root.render(<HostContext.Provider value={host}><EpubReader /></HostContext.Provider>)

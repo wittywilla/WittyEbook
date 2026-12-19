@@ -92,6 +92,12 @@ pub trait Hosting: Clone + Send + Sync + 'static {
 
     /// Sets settings of the person's own.
     fn set_my_settings(&self, values: BTreeMap<String, Value>) -> impl Future<Output = Result<(), Fail>> + Send;
+
+    /// The study tools' choices WittyInk keeps for the person (the `reader.ink` feature), when it is there.
+    fn ink_fetch(&self) -> impl Future<Output = Option<BTreeMap<String, Value>>> + Send;
+
+    /// Sends WittyInk the study tools' choices. Nothing when it is not there; a refused value is its problem.
+    fn ink_store(&self, values: BTreeMap<String, Value>) -> impl Future<Output = Result<Option<BTreeMap<String, Value>>, Fail>> + Send;
 }
 
 /// The server, over a handler's clients: the module's, and the person's when someone asked.
@@ -193,6 +199,14 @@ impl Hosting for ClientHost {
 
     async fn set_my_settings(&self, values: BTreeMap<String, Value>) -> Result<(), Fail> {
         self.person.put_my_settings(&PersonSettings { values }).await.map_err(|p| Fail::from_host(&p))
+    }
+
+    async fn ink_fetch(&self) -> Option<BTreeMap<String, Value>> {
+        witty_ink::fetch(&self.person).await
+    }
+
+    async fn ink_store(&self, values: BTreeMap<String, Value>) -> Result<Option<BTreeMap<String, Value>>, Fail> {
+        witty_ink::store(&self.person, &values).await.map_err(|p| Fail::from_host(&p))
     }
 }
 

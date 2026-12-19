@@ -1,21 +1,8 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
 /* Copyright (C) 2026 WittyWilla and contributors */
 /* WittyEbook's view: the shared view tokens (--surface, --text, --accent, ... set by the bridge on :root)
-   under the names WittyInk's stylesheets use, then the page area, the book-view fold and the brightness
+   and WittyInk's own sheets (kit.css and reader.css, on those tokens). This sheet is the page area, the book-view fold and the brightness
    and warmth layers. */
-:root {
-  --bg: var(--surface, #0f1115);
-  --bg-2: var(--surface-raised, #171a21);
-  --bg-3: color-mix(in srgb, var(--surface-raised, #171a21) 88%, var(--text, #e8eaf0));
-  --bg-4: color-mix(in srgb, var(--surface-raised, #171a21) 78%, var(--text, #e8eaf0));
-  --fg: var(--text, #e8eaf0);
-  --fg-2: var(--text-muted, #a9afbd);
-  --fg-3: color-mix(in srgb, var(--text-muted, #a9afbd) 70%, var(--surface, #0f1115));
-  --accent-fg: var(--on-accent, #fff);
-  --accent-2: color-mix(in srgb, var(--accent, #8b6cff) 85%, var(--text, #e8eaf0));
-  --accent-text: var(--accent, #8b6cff);
-  --track: color-mix(in srgb, var(--text, #e8eaf0) 18%, transparent);
-}
 html, body, #root { height: 100%; margin: 0; }
 .wk-fail { display: grid; place-items: center; height: 100%; padding: 24px; text-align: center; color: var(--text-muted); font: 15px/1.5 var(--font); }
 

@@ -123,6 +123,8 @@ struct World {
     put: Option<Put>,
     settings: BTreeMap<String, Value>,
     mine: BTreeMap<String, Value>,
+    /// What WittyInk keeps (`reader.ink`); none when it isn't installed.
+    ink: Option<BTreeMap<String, Value>>,
     scan_reads: usize,
 }
 
@@ -198,6 +200,22 @@ impl Hosting for Fake {
     async fn set_my_settings(&self, values: BTreeMap<String, Value>) -> Result<(), Fail> {
         self.0.lock().unwrap().mine.extend(values);
         Ok(())
+    }
+
+    async fn ink_fetch(&self) -> Option<BTreeMap<String, Value>> {
+        self.0.lock().unwrap().ink.as_ref().map(witty_ink::complete)
+    }
+
+    async fn ink_store(&self, values: BTreeMap<String, Value>) -> Result<Option<BTreeMap<String, Value>>, Fail> {
+        let mut w = self.0.lock().unwrap();
+        let Some(ink) = w.ink.as_mut() else { return Ok(None) };
+        if values.is_empty() {
+            return Ok(None);
+        }
+        // What WittyInk does: a value it refuses is refused whole.
+        let clean = witty_ink::clean(&values).map_err(|m| Fail::bad(&m))?;
+        ink.extend(clean);
+        Ok(Some(witty_ink::complete(ink)))
     }
 }
 
@@ -483,9 +501,7 @@ async fn a_book_holds_20000_notes() {
         let n = crate::store::Note { item_id: 5, kind: "bookmark".into(), ..Default::default() };
         let c = db.count(1, 5).unwrap();
         assert_eq!(c, 0);
-        for _ in 0..notes::MOST_NOTES {
-            db.add(1, &n).unwrap();
-        }
+        db.add_many(1, &n, notes::MOST_NOTES).unwrap();
     }
     let r = notes::add(&host, &db, &who(1), "5", br#"{"kind":"bookmark"}"#).await;
     assert_eq!(code(&r), (413, "WM4018"));
@@ -544,6 +560,36 @@ async fn settings_are_the_pages_rows_and_what_the_reader_keeps() {
     assert_eq!(code(&prefs::put(&host, &db, &me, b"[]").await).0, 400);
     // Another person has their own.
     assert_eq!(prefs::get(&host, &db, &who(2)).await.unwrap()["values"].get("other"), None);
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn the_study_tools_are_wittyinks_and_the_reader_works_without_it() {
+    let (_d, db) = db();
+    let host = Fake::default();
+    let me = who(1);
+    // Without WittyInk nothing of the study tools is kept or said, and nothing fails.
+    let put = json!({"values": {"layout": "book", "pressure": false, "meaningYellow": "key"}});
+    let got = prefs::put(&host, &db, &me, put.to_string().as_bytes()).await.unwrap();
+    assert_eq!(got["values"]["layout"], "book");
+    assert!(got["values"].get("pressure").is_none());
+    assert!(db.settings(1).unwrap().unwrap().find("pressure").is_none(), "the module keeps none of them");
+    // With it, they go there and come back with the module's own, and are not kept here.
+    host.0.lock().unwrap().ink = Some(BTreeMap::new());
+    let got = prefs::put(&host, &db, &me, put.to_string().as_bytes()).await.unwrap();
+    assert_eq!((got["values"]["pressure"].clone(), got["values"]["meaningYellow"].clone()), (json!(false), json!("key")));
+    assert_eq!(got["values"]["snap"], true, "the defaults of the rest");
+    assert!(db.settings(1).unwrap().unwrap().find("meaningYellow").is_none());
+    let read = prefs::get(&host, &db, &me).await.unwrap();
+    assert_eq!(read["values"]["pressure"], false);
+    assert_eq!(read["values"]["layout"], "book");
+    assert_eq!(read["define"], true, "the module has a dictionary");
+    // A refused value is refused whole: nothing of that save is kept, and it is the reader's own 400.
+    let bad = json!({"values": {"layout": "scroll", "meaningGreen": "x".repeat(41)}});
+    assert_eq!(code(&prefs::put(&host, &db, &me, bad.to_string().as_bytes()).await).0, 400);
+    assert_eq!(prefs::get(&host, &db, &me).await.unwrap()["values"]["layout"], "book");
+    // The administrator's switch is the module's `define`.
+    host.0.lock().unwrap().settings.insert("dictionary".into(), json!(false));
+    assert_eq!(prefs::get(&host, &db, &me).await.unwrap()["define"], false);
 }
 
 // ---- definitions ---------------------------------------------------------------------------
@@ -641,7 +687,7 @@ async fn a_book_describes_itself_from_its_start() {
     let d = described(&host, "2").await;
     assert_eq!((d.title, d.year, d.fields.len()), (None, None, 0));
     // A converted book whose details aren't in the first reads is skipped, not read whole.
-    let mut heavy = vec![0u8; 78];
+    let mut heavy = vec![0u8; 82];
     heavy[60..68].copy_from_slice(b"BOOKMOBI");
     heavy[76..78].copy_from_slice(&1u16.to_be_bytes());
     heavy[78..82].copy_from_slice(&(5u32 << 20).to_be_bytes());

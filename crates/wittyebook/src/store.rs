@@ -194,6 +194,25 @@ impl Db {
         Ok(Note { id, created: now, ..n.clone() })
     }
 
+    /// Puts in `count` copies of a note at once, in one transaction (a test's way to fill a book).
+    #[cfg(test)]
+    pub fn add_many(&self, user: i64, n: &Note, count: usize) -> Result<(), Error> {
+        let now = (self.now)();
+        let mut c = self.c();
+        let t = c.transaction()?;
+        {
+            let mut q = t.prepare(
+                "INSERT INTO annotations(user_id, item_id, kind, chapter, pos, quote, prefix, suffix, color, note, data, created_at)
+                 VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
+            )?;
+            for _ in 0..count {
+                q.execute(params![user, n.item_id, n.kind, n.chapter, n.pos, n.quote, n.prefix, n.suffix, n.color, n.note, n.data, now])?;
+            }
+        }
+        t.commit()?;
+        Ok(())
+    }
+
     /// Changes a note's colour and words: nothing else of a note changes.
     pub fn update(&self, user: i64, item: i64, id: i64, color: &str, note: &str) -> Result<(), Error> {
         let n = self.c().execute(

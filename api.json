@@ -522,7 +522,7 @@
         }
       },
       "delete": {
-        "operationId": "deleteAnnotation",
+        "operationId": "removeAnnotation",
         "summary": "Removes a note.",
         "description": "One of the person's own.",
         "x-witty-auth": "user",
@@ -702,7 +702,7 @@
     },
     "/reader/define": {
       "get": {
-        "operationId": "defineWord",
+        "operationId": "define",
         "summary": "A word's definitions.",
         "description": "Looked up in a free online dictionary by the module; the word is the one thing sent. Up to three senses for each part of speech. A word the dictionary doesn't know is an empty list. 404 with code WM4017 when an administrator has the dictionary off.",
         "x-witty-auth": "user",
@@ -1013,9 +1013,9 @@
             "type": "object",
             "additionalProperties": true
           },
-          "dictionary": {
+          "define": {
             "type": "boolean",
-            "description": "In answers only: the administrator has the dictionary on."
+            "description": "In answers only: the module has a dictionary."
           }
         },
         "required": [
