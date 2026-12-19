@@ -4,7 +4,7 @@ What went where when WittyEbook moved from a React bundle of module API 6 to a R
 
 ## Where things are
 
-| 0.9 | 0.10 |
+| Before | Now |
 |---|---|
 | `module.json`, `integration.json` | `witty.json` (`extends.readers`, `extends.scan`, events, views, process) |
 | `sdui.json`, `sdui/` | `settings.json` (the person's ten reader rows, the administrator's dictionary switch) and `screens.json` (the administrator's page) |
@@ -32,8 +32,6 @@ These are named exactly so the next revision can close them.
 2. **`putItemPicture` on a claimed item** can answer 403 (WM4009) at the pinned rev. The cover code writes it and treats 403 as "not mine to set" (`scan.rs`, `Put::Refused`); it works once the host lets a scan module set the poster of items it claims.
 3. **`witty.copy` and `witty.open`** are not in `bridge.js` at the pinned rev. WittyInk's `adaptHost` calls them when they exist and answers `false` until then, so Cite and outside links do nothing visible. TODO: nothing to change here once the SDK revision lands.
 4. **The host bridge drops `reader.annotations`, `reader.settings` and `reader.define`**, so WittyInk's `adaptHost` calls the module's own routes with `witty.call` (operation ids `listAnnotations`, `addAnnotation`, `updateAnnotation`, `removeAnnotation`, `getReaderSettings`, `putReaderSettings`, `define`). `web/read/witty-reader.js` is the SDK's base `readerHost` with two changes: every format but PDF and CBZ gets chapters (the SDK builds them only for `epub`), and progress is saved a moment after the last turn. TODO: use the SDK's own once it has both.
-6. **Covers** of GIF, BMP and SVG, or above 2 MB, are skipped (no image codec in the process). A converted book's cover is read by opening the whole book, which costs on a scan of many large MOBI files.
-7. **Per-book display choices** (0.9 kept some per book) are stored by the module (`books[key]` in the settings blob) but the view does not offer them yet.
 
 ## Tests
 
@@ -47,10 +45,22 @@ These are named exactly so the next revision can close them.
 
 `docs/plans/parity/wittyebook.md` has every row with its status and test.
 
-## Owner changes still to build (asked after the first build; not built yet)
+## Built after the first round
 
-Written here so the next session starts from them. `profile.release` now has `opt-level = 3` (with lto, one codegen unit and strip), which is done.
+- **Chapter resources by path.** A chapter names each picture and font `wkres:<percent-encoded path>`; the view asks the host for an address for each (`host.epub.chapterUrl`, the signed `readerChapter?path=`) before it shows the chapter. `readerChapter` answers the chapter's HTML (at most 8 MB, only the HTML counts) or, for a path that is no chapter, the picture or font itself with its own type (up to 32 MiB; a bigger one is a 422 for that resource only). No `data:` address is made and nothing is dropped for size.
+- **Sanitiser on `ammonia`** (html5ever) in place of the hand-written one; the same allow-list (no scripts, frames, forms, outside addresses in styles, `javascript:` links). Elements and attributes are allowed by an explicit list; pictures, links and styles are looked up by the book before cleaning and anything unanswered is dropped. `crates/witty-ebook/src/tests/` and `fuzz.rs` run against it.
+- **Converted books go to disk.** A converted book (MOBI family, Word, OpenDocument, RTF, FictionBook, text) is converted once; its chapters and pictures are then written to files under the module's `cache/` folder and read back a chapter at a time, so a book of any size opens and memory holds only the one being served. The folder goes with the book (and is emptied when the process starts). No book is refused for its size.
+- **Covers.** GIF, BMP and SVG covers are read (the `image` crate; `resvg` draws SVG), and a cover over 2 MB, or one the server does not take, is drawn again as a JPEG that fits 2 MB (at most 1600 pixels on a side).
+- **No old data.** The browser-storage import (`migrate`) and the `migrated` setting are gone; the settings keys are this module's own.
+- **Per-book display choices** are in the display panel ("Only for this book"), kept under `books[key]` of the person's settings, the latest 40 books.
+- **Next chapter ahead.** Once a chapter is up, the next one (HTML and the addresses of its pictures) is fetched, so a turn into it waits for nothing.
 
-1. **Chapter resources by path, not inline.** Today `crates/witty-ebook/src/epub.rs` puts a chapter's pictures and fonts inline as `data:` addresses and drops fonts, then pictures, then text past 8 MB. To build: rewrite their URLs to `readerChapter?path=<resource path>` (the route already serves any path of the book; a resource would answer its own type, up to the per-call cap, which is raised if one resource is larger, with a one-line reason), so only the HTML counts toward 8 MB and nothing is cut. `css.rs` `url()` rewriting follows the same way. The view's content rules must then allow `img-src`/`font-src` for the reader route (browser-host.mjs already allows `/api/`).
-2. **The sanitiser on `ammonia`** (html5ever) in place of `crates/witty-ebook/src/sanitize.rs`, with the same allow-list: no scripts, frames, forms, outside URLs in styles or `javascript:` links; the crate's `tests/` and `fuzz.rs` say what must stay true.
-3. **Beyond Go parity**: preloading the next chapter (the view's `chapterHtml` is already a promise and the kit keeps addresses for eight minutes, so a prefetch of `chapter + 1` is one call), smoother paged and scrolled turns, and more typography settings.
+### Beyond the first port
+
+Preloading the next chapter, per-book display choices, pictures and fonts loaded on demand (the first page is up before the pictures), books of any size on disk, covers of any picture type, the reader's looks through the shared view tokens, keyboard and remote focus (`turnKeys.ts`), paged and scrolled modes, typography (font, size, line spacing, margins, justification).
+
+### Still waiting
+
+- `limits.memory` above 128 MB: `witty test` caps a module at 128 MB, so the module declares 120 MB. module-sdk plans `limits: {memory, cpu, reason}` per process at the next revision; the converter then moves to its own process there.
+- The host's per-call response size against `MAX_RESOURCE` (32 MiB) is not known at the pinned rev.
+- `witty-ebook` still has no EPUB 3 navigation-document contents (the NCX is read).

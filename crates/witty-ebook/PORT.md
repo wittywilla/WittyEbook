@@ -88,18 +88,12 @@ New limits: `MAX_CHAPTER_OUTPUT` (8 MB, the module's answer cap), `MAX_CHAPTER_S
 - **EPUB files are inlined.** Go served each file of an EPUB under a policy header. `Book::chapter` returns one sanitised
   chapter: linked style sheets and `<style>` blocks become one `<style>` block (with `html` and `body` selectors turned into
   `:host`, `@import` and every `url()` that isn't a picture or font of the book removed, `position: fixed` and
-  `expression`, `behavior`, `-moz-binding` removed), pictures and fonts become `data:` addresses, links to other documents
-  become the archive path of their target. Over `MAX_CHAPTER_OUTPUT` fonts go first, then pictures, then text is cut.
+  `expression`, `behavior`, `-moz-binding` removed), pictures and fonts become `wkres:<path>` names the view resolves to addresses (`Book::resource` serves the bytes; nothing is inlined or dropped for size), links to other documents
+  become the archive path of their target. The cleaner is the `ammonia` crate with an explicit allow-list; the book is asked about each picture, link and style first.
   Go's sanitiser kept no classes or styles; EPUB chapters now keep `class`, `id`, `lang`, `dir`, `epub:type`, `role`, `style`
   (cleaned), `width` and `height` of pictures. The converted formats keep Go's attribute list.
-- **No `WriteEPUB`.** Go wrote every converted book out as an EPUB in a cache so that one reader could open it. The module
-  holds no cache here: `Book::open` converts, and `chapter` serves the converted chapters (`c0001.xhtml`, ...) with
-  their pictures inline. The converted book's title falls back to "" (the module knows the item's title; Go used the file name).
-- **No HTML 5 tree builder.** Go used `x/net/html`. This sanitiser tokenizes, repairs the common mistakes (paragraphs, list
-  items, table cells, headings, anchors closing each other; unmatched end tags ignored) and writes only an allow list, so
-  output is always well-formed and safe, but badly misnested formatting (`<b><i></b></i>`) is not rebuilt the way a browser does.
-  `<head>` is transparent and its `title`, `style`, `script`, `meta` and `link` are dropped each, as in Go. Added to the allow list:
-  `mark`, `kbd`, `var`, `samp`, `big`, `tt`. `<a name>` becomes an id when ids are kept.
+- **No `WriteEPUB`.** A converted book is not written out as an EPUB. `Book::open` converts, `Book::spill` may then move its chapters and pictures to files in a folder the caller gives (removed when the book is dropped), and `chapter` serves the converted chapters (`c0001.xhtml`, ...) with their pictures named by path. The converted book's title falls back to "" (the module knows the item's title; Go used the file name).
+- **HTML 5 tree builder.** `ammonia` (html5ever) parses and rebuilds the markup as a browser would, so misnested formatting is repaired the browser's way. `<head>` is dropped with its `title`, `style`, `script`, `meta` and `link`. Added to the allow list: `mark`, `kbd`, `var`, `samp`, `big`, `tt`. `<a name>` becomes an id when ids are kept.
 - **Regular expressions are scanners** (the crate has no `regex` dependency; it is large). Their bounded repeats keep their bounds.
 - **ZIP.** Own reader: reads the end of the file and the central directory, then one entry per read (one `read_at` for small
   ones). Stored and deflated entries, ZIP64. It does not check CRC-32 (a damaged entry reads as damaged text, not as an
