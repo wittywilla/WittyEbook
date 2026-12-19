@@ -47,3 +47,11 @@ These are named exactly so the next revision can close them.
 | The view in a browser against a made-up host (muted): `npm run browser` | `scripts/browser.mjs`, `scripts/browser-host.mjs` |
 
 `docs/plans/parity/wittyebook.md` has every row with its status and test.
+
+## Owner changes still to build (asked after the first build; not built yet)
+
+Written here so the next session starts from them. `profile.release` now has `opt-level = 3` (with lto, one codegen unit and strip), which is done.
+
+1. **Chapter resources by path, not inline.** Today `crates/witty-ebook/src/epub.rs` puts a chapter's pictures and fonts inline as `data:` addresses and drops fonts, then pictures, then text past 8 MB. To build: rewrite their URLs to `readerChapter?path=<resource path>` (the route already serves any path of the book; a resource would answer its own type, up to the per-call cap, which is raised if one resource is larger, with a one-line reason), so only the HTML counts toward 8 MB and nothing is cut. `css.rs` `url()` rewriting follows the same way. The view's content rules must then allow `img-src`/`font-src` for the reader route (browser-host.mjs already allows `/api/`).
+2. **The sanitiser on `ammonia`** (html5ever) in place of `crates/witty-ebook/src/sanitize.rs`, with the same allow-list: no scripts, frames, forms, outside URLs in styles or `javascript:` links; the crate's `tests/` and `fuzz.rs` say what must stay true.
+3. **Beyond Go parity**: preloading the next chapter (the view's `chapterHtml` is already a promise and the kit keeps addresses for eight minutes, so a prefetch of `chapter + 1` is one call), smoother paged and scrolled turns, and more typography settings.
