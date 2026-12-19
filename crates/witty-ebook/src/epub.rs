@@ -544,7 +544,11 @@ impl Epub {
             }
         }
         // The cover: the item marked `cover-image`, or the one a `cover` meta names.
-        let marked = opf.manifest.iter().find(|(_, h, p)| !h.is_empty() && p.split_whitespace().any(|t| t == "cover-image")).map(|(_, h, _)| h.as_str());
+        let marked = opf
+            .manifest
+            .iter()
+            .find(|(_, h, p)| !h.is_empty() && p.split_whitespace().any(|t| t == "cover-image"))
+            .map(|(_, h, _)| h.as_str());
         let named = if opf.cover_meta.is_empty() { None } else { by_id.get(opf.cover_meta.as_str()).copied().filter(|h| !h.is_empty()) };
         let cover = marked.or(named).map(&resolve).unwrap_or_default();
         Ok(Epub {
