@@ -270,3 +270,53 @@ fn converted_books_give_their_cover_and_details() {
     assert_eq!(book.cover(1 << 20).map(|c| (c.mime, c.data)), Some(("image/jpeg", thumb)));
     assert!(Book::open_bytes(b"Plain words.".to_vec(), Format::Txt).unwrap().cover(1 << 20).is_none());
 }
+
+#[test]
+fn details_are_read_from_the_start_and_not_from_the_whole_book() {
+    use std::sync::atomic::Ordering::Relaxed;
+    // A Kindle book of 3 MiB of text: its title is in the first record, and nothing else is read.
+    let big = vec![b'x'; 3 << 20];
+    let src = Counting::new(palm("BOOKMOBI", &mobi_header(1, 0, 1, "A Title"), &[&big]));
+    let d = crate::details(&src, Format::Mobi).unwrap();
+    assert_eq!(d.title, "A Title");
+    assert!(src.bytes.load(Relaxed) <= 1 << 20, "read {} bytes", src.bytes.load(Relaxed));
+    // A first record that isn't in the first megabyte is skipped, not read to the end.
+    let long_header = [mobi_header(1, 0, 1, "A Title"), vec![0u8; 2 << 20]].concat();
+    let src = Counting::new(palm("BOOKMOBI", &long_header, &[b"text"]));
+    assert_eq!(crate::details(&src, Format::Mobi).unwrap_err(), Error::TooBig);
+    assert!(src.bytes.load(Relaxed) <= 1 << 20);
+    // Copy protection is said, and a book with no text records at all is no Kindle book.
+    let protected = palm("BOOKMOBI", &mobi_header(2, 2, 1, "x"), &[b"garbled"]);
+    assert_eq!(crate::details(&protected, Format::Mobi).unwrap_err(), Error::Protected);
+    assert_eq!(crate::details(&b"too short".to_vec(), Format::Mobi).unwrap_err(), Error::NotABook);
+
+    // Word and OpenDocument: the archive's directory and one small document, however long the text.
+    let core =
+        r#"<cp:coreProperties xmlns:cp="x" xmlns:dc="y"><dc:title>Doc Title</dc:title><dc:creator>Me</dc:creator></cp:coreProperties>"#;
+    let long = "<w:document xmlns:w=\"w\"><w:body>".to_string()
+        + &"<w:p><w:r><w:t>words</w:t></w:r></w:p>".repeat(100_000)
+        + "</w:body></w:document>";
+    let src = Counting::new(zip_map(&[("docProps/core.xml", core), ("word/document.xml", long.as_str())]));
+    let d = crate::details(&src, Format::Docx).unwrap();
+    assert_eq!((d.title.as_str(), d.author.as_str()), ("Doc Title", "Me"));
+    assert!(src.bytes.load(Relaxed) < 20_000, "read {} bytes", src.bytes.load(Relaxed));
+    let meta = r#"<office:document-meta xmlns:office="o" xmlns:dc="d" xmlns:meta="m"><office:meta><dc:title>Odt Title</dc:title><dc:creator>You</dc:creator></office:meta></office:document-meta>"#;
+    let d = crate::details(&zip_map(&[("meta.xml", meta), ("content.xml", "<x/>")]), Format::Odt).unwrap();
+    assert_eq!((d.title.as_str(), d.author.as_str()), ("Odt Title", "You"));
+
+    // Markup and text books: the first megabyte is enough.
+    let page =
+        b"<html><head><title>A Page</title><meta name=\"author\" content=\"Someone\"></head><body><p>Words.</p></body></html>".to_vec();
+    let d = crate::details(&page, Format::Html).unwrap();
+    assert_eq!((d.title.as_str(), d.author.as_str()), ("A Page", "Someone"));
+    let fb2 = br#"<?xml version="1.0"?><FictionBook xmlns="http://www.gribuser.ru/xml/fictionbook/2.0"><description><title-info><author><first-name>A.</first-name><last-name>Writer</last-name></author><book-title>Tale</book-title><lang>en</lang></title-info></description><body><section><p>Words.</p></section></body></FictionBook>"#.to_vec();
+    let d = crate::details(&fb2, Format::Fb2).unwrap();
+    assert_eq!((d.title.as_str(), d.author.as_str(), d.language.as_str()), ("Tale", "A. Writer", "en"));
+    assert_eq!(crate::details(&b"Just words.".to_vec(), Format::Txt).unwrap(), crate::Details::default());
+    // What keeps no details, or keeps them out of reach, is said so.
+    assert_eq!(crate::details(&b"x".to_vec(), Format::Doc).unwrap_err(), Error::Unsupported);
+    assert_eq!(crate::details(&zip_map(&[("a.fb2", "<x/>")]), Format::Fb2).unwrap_err(), Error::Unsupported);
+    // An EPUB reads its package.
+    let d = crate::details(&sample_epub(), Format::Epub).unwrap();
+    assert_eq!((d.title.as_str(), d.author.as_str(), d.language.as_str()), ("Made Up", "Some One", "en"));
+}

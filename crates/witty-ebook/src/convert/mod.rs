@@ -163,6 +163,39 @@ fn convert_inner(data: &[u8], format: Format) -> Result<Conv> {
     Ok(book)
 }
 
+/// What is read from the start of a book for its details: the record list and first record of a
+/// Kindle book, the head of a text or markup book.
+const PROBE: u64 = 1 << 20;
+
+/// A converted book's details, read from `src` with as little as the format allows (see
+/// [`crate::details`]). Only the title, author, language, description and date are filled in.
+pub(crate) fn details(src: &dyn crate::Source, format: Format) -> Result<Conv> {
+    let head = || -> Result<Vec<u8>> {
+        let n = usize::try_from(src.len().min(PROBE)).map_err(|_| Error::TooBig)?;
+        crate::source::read_range(src, 0, n)
+    };
+    match format {
+        Format::Epub | Format::Doc => Err(Error::Unsupported),
+        Format::Docx => office::details(src, false),
+        Format::Odt => office::details(src, true),
+        Format::Mobi => mobi::details(&head()?),
+        Format::Fb2 | Format::Txt | Format::Md | Format::Html | Format::Rtf => {
+            let d = head()?;
+            // A zipped book keeps its directory at the end.
+            if d.starts_with(b"PK\x03\x04") {
+                return Err(Error::Unsupported);
+            }
+            Ok(match format {
+                Format::Fb2 => fb2::from_fb2(&d)?,
+                Format::Txt => text::from_text(&d),
+                Format::Md => text::from_markdown(&d),
+                Format::Html => text::from_html(&d),
+                _ => rtf::from_rtf(&d),
+            })
+        }
+    }
+}
+
 /// XML events where an empty element is a start followed by an end, as Go's decoder gave them.
 pub(crate) struct XmlEvents<'a> {
     lx: Lexer<'a>,

@@ -138,16 +138,43 @@ pub struct Info {
     pub series_index: String,
 }
 
+/// The year a date starts with, when its first four characters are digits and a fifth isn't.
+fn year_of(date: &str) -> Option<i64> {
+    let d = date.trim().as_bytes();
+    let head = d.get(..4)?;
+    if !head.iter().all(u8::is_ascii_digit) || d.get(4).is_some_and(u8::is_ascii_digit) {
+        return None;
+    }
+    let y: i64 = std::str::from_utf8(head).ok()?.parse().ok()?;
+    (1000..=9999).contains(&y).then_some(y)
+}
+
 impl Info {
     /// The year of [`Info::date`], when it starts with one of four digits.
     pub fn year(&self) -> Option<i64> {
-        let d = self.date.trim().as_bytes();
-        let head = d.get(..4)?;
-        if !head.iter().all(u8::is_ascii_digit) || d.get(4).is_some_and(u8::is_ascii_digit) {
-            return None;
-        }
-        let y: i64 = std::str::from_utf8(head).ok()?.parse().ok()?;
-        (1000..=9999).contains(&y).then_some(y)
+        year_of(&self.date)
+    }
+}
+
+/// What a book says about itself, read without opening the book (see [`details`]).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Details {
+    /// The title ("" when none).
+    pub title: String,
+    /// The author ("" when none).
+    pub author: String,
+    /// The language ("" when none).
+    pub language: String,
+    /// What the book says about itself ("" when none).
+    pub description: String,
+    /// The publication date as the book writes it ("" when none).
+    pub date: String,
+}
+
+impl Details {
+    /// The year of [`Details::date`], when it starts with one of four digits.
+    pub fn year(&self) -> Option<i64> {
+        year_of(&self.date)
     }
 }
 
@@ -194,6 +221,24 @@ fn guarded<T>(f: impl FnOnce() -> Result<T>) -> Result<T> {
 
 fn converted_name(i: usize) -> String {
     format!("c{:04}.xhtml", i + 1)
+}
+
+/// What a book says about itself, read with as little as the format allows, for a scan that may meet
+/// thousands of books: an EPUB reads its archive directory and package; Word and OpenDocument files
+/// their archive directory and one small document; Kindle and Palm books the first megabyte (the
+/// record list and first record); FictionBook, Rich Text, Markdown, web pages and text the first
+/// megabyte. Nothing is converted, so a book whose details aren't in what was read is
+/// [`Error::TooBig`] (or [`Error::Unsupported`] for formats that keep none: Word 97, zipped
+/// FictionBook), and the caller goes without them rather than reading the whole book.
+pub fn details(source: &dyn Source, format: Format) -> Result<Details> {
+    guarded(|| {
+        if format == Format::Epub {
+            let e = epub::Epub::open(source)?;
+            return Ok(Details { title: e.title, author: e.author, language: e.language, description: e.description, date: e.date });
+        }
+        let c = convert::details(source, format)?;
+        Ok(Details { title: c.title, author: c.author, language: c.language, description: c.description, date: c.date })
+    })
 }
 
 impl Book {

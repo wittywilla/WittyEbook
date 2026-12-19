@@ -76,6 +76,77 @@ fn heading_level(style: &str) -> usize {
     if n == 0 || n > 9 { 0 } else { n }
 }
 
+/// The title, author and description in a Word file's `docProps/core.xml`.
+fn docx_core(raw: &[u8], b: &mut Conv) {
+    let text = decode_text(raw);
+    let (mut title, mut creator, mut desc) = (String::new(), String::new(), String::new());
+    let mut depth = 0usize;
+    let mut cur = "";
+    for t in xml_events(&text) {
+        match t {
+            Tok::Start { name, .. } => {
+                depth += 1;
+                if depth == 2 {
+                    cur = match local(name) {
+                        "title" => "title",
+                        "creator" => "creator",
+                        "description" => "description",
+                        _ => "",
+                    };
+                }
+            }
+            Tok::End { .. } => {
+                if depth == 2 {
+                    cur = "";
+                }
+                depth = depth.saturating_sub(1);
+            }
+            Tok::Text(r) => match cur {
+                "title" if title.len() < 4096 => title.push_str(&unescape(r)),
+                "creator" if creator.len() < 4096 => creator.push_str(&unescape(r)),
+                "description" if desc.len() < 65536 => desc.push_str(&unescape(r)),
+                _ => {}
+            },
+            Tok::CData(_) => {}
+        }
+    }
+    b.title = title.trim().to_string();
+    b.author = creator.trim().to_string();
+    b.description = desc.trim().to_string();
+}
+
+/// The title and author in an OpenDocument file's `meta.xml`.
+fn odt_meta(raw: &[u8], b: &mut Conv) {
+    let text = decode_text(raw);
+    let (mut title, mut creator) = (String::new(), String::new());
+    let mut stack: Vec<String> = Vec::new();
+    for t in xml_events(&text) {
+        match t {
+            Tok::Start { name, .. } => {
+                if stack.len() < MAX_XML_DEPTH {
+                    stack.push(local(name).to_string());
+                }
+            }
+            Tok::End { .. } => {
+                stack.pop();
+            }
+            Tok::Text(r) => {
+                // meta > title and meta > creator, under the document's root.
+                if stack.len() == 3 && stack[1] == "meta" {
+                    match stack[2].as_str() {
+                        "title" if title.len() < 4096 => title.push_str(&unescape(r)),
+                        "creator" if creator.len() < 4096 => creator.push_str(&unescape(r)),
+                        _ => {}
+                    }
+                }
+            }
+            Tok::CData(_) => {}
+        }
+    }
+    b.title = title.trim().to_string();
+    b.author = creator.trim().to_string();
+}
+
 pub(super) fn from_docx(data: &[u8]) -> Result<Conv> {
     let zip = match open_zip(data) {
         Ok(z) => z,
@@ -89,41 +160,7 @@ pub(super) fn from_docx(data: &[u8]) -> Result<Conv> {
     let doc = zip_bytes(&zip, data, "word/document.xml")?;
     let mut b = Conv::default();
     if let Ok(raw) = zip_bytes(&zip, data, "docProps/core.xml") {
-        let text = decode_text(&raw);
-        let (mut title, mut creator, mut desc) = (String::new(), String::new(), String::new());
-        let mut depth = 0usize;
-        let mut cur = "";
-        for t in xml_events(&text) {
-            match t {
-                Tok::Start { name, .. } => {
-                    depth += 1;
-                    if depth == 2 {
-                        cur = match local(name) {
-                            "title" => "title",
-                            "creator" => "creator",
-                            "description" => "description",
-                            _ => "",
-                        };
-                    }
-                }
-                Tok::End { .. } => {
-                    if depth == 2 {
-                        cur = "";
-                    }
-                    depth = depth.saturating_sub(1);
-                }
-                Tok::Text(r) => match cur {
-                    "title" if title.len() < 4096 => title.push_str(&unescape(r)),
-                    "creator" if creator.len() < 4096 => creator.push_str(&unescape(r)),
-                    "description" if desc.len() < 65536 => desc.push_str(&unescape(r)),
-                    _ => {}
-                },
-                Tok::CData(_) => {}
-            }
-        }
-        b.title = title.trim().to_string();
-        b.author = creator.trim().to_string();
-        b.description = desc.trim().to_string();
+        docx_core(&raw, &mut b);
     }
     let rels = read_rels(&zip, data, "word/_rels/document.xml.rels");
     if let Ok(raw) = zip_bytes(&zip, data, "docProps/thumbnail.jpeg") {
@@ -271,34 +308,7 @@ pub(super) fn from_odt(data: &[u8]) -> Result<Conv> {
     let content = zip_bytes(&zip, data, "content.xml")?;
     let mut b = Conv::default();
     if let Ok(raw) = zip_bytes(&zip, data, "meta.xml") {
-        let text = decode_text(&raw);
-        let (mut title, mut creator) = (String::new(), String::new());
-        let mut stack: Vec<String> = Vec::new();
-        for t in xml_events(&text) {
-            match t {
-                Tok::Start { name, .. } => {
-                    if stack.len() < MAX_XML_DEPTH {
-                        stack.push(local(name).to_string());
-                    }
-                }
-                Tok::End { .. } => {
-                    stack.pop();
-                }
-                Tok::Text(r) => {
-                    // meta > title and meta > creator, under the document's root.
-                    if stack.len() == 3 && stack[1] == "meta" {
-                        match stack[2].as_str() {
-                            "title" if title.len() < 4096 => title.push_str(&unescape(r)),
-                            "creator" if creator.len() < 4096 => creator.push_str(&unescape(r)),
-                            _ => {}
-                        }
-                    }
-                }
-                Tok::CData(_) => {}
-            }
-        }
-        b.title = title.trim().to_string();
-        b.author = creator.trim().to_string();
+        odt_meta(&raw, &mut b);
     }
     let text = decode_text(&content);
     drop(content);
@@ -383,5 +393,21 @@ pub(super) fn from_odt(data: &[u8]) -> Result<Conv> {
     }
     b.add_chapter(&chapter_title, &body);
     finish(&mut b);
+    Ok(b)
+}
+
+/// A Word or OpenDocument file's details, read from its archive directory and one small document
+/// (not the text): for the scan, which reads books a part at a time.
+pub(super) fn details(src: &dyn Source, odt: bool) -> Result<Conv> {
+    let zip = Zip::open(src, MAX_CONVERT_ZIP_ENTRIES)?;
+    let mut b = Conv::default();
+    let name = if odt { "meta.xml" } else { "docProps/core.xml" };
+    let i = zip.find_ci(name).ok_or(Error::NotFound)?;
+    let raw = zip.read(src, i, MAX_META)?;
+    if odt {
+        odt_meta(&raw, &mut b);
+    } else {
+        docx_core(&raw, &mut b);
+    }
     Ok(b)
 }

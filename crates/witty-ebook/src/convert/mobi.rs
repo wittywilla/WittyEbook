@@ -166,6 +166,56 @@ fn text_in(b: &[u8], enc: u32) -> String {
     if enc == 65001 { String::from_utf8_lossy(b).into_owned() } else { cp1252(b) }
 }
 
+/// The title, author, description, date and language a Kindle book's first record says.
+fn fill_details(book: &mut Conv, first: &Header, rec0: &[u8]) {
+    if first.is_mobi {
+        if first.title_off > 0 && first.title_len > 0 && first.title_off + first.title_len <= rec0.len() && first.title_len < MAX_TITLE {
+            book.title = text_in(&rec0[first.title_off..first.title_off + first.title_len], first.encoding);
+        }
+        book.author = first.exth_text(100);
+        book.description = super::strip_angle(&first.exth_text(103));
+        book.date = first.exth_text(106);
+        let t = first.exth_text(503);
+        if !t.is_empty() {
+            book.title = t;
+        }
+        book.language = first.exth_text(524);
+    }
+}
+
+/// A Kindle or Palm book's details from the start of the file alone (its record list and first
+/// record), for the scan: the text isn't unpacked. A book whose first record isn't within `d` is
+/// [`Error::TooBig`], and one with copy protection [`Error::Protected`].
+pub(super) fn details(d: &[u8]) -> Result<Conv> {
+    if d.starts_with(&[0xEA, b'D', b'R', b'M', b'I', b'O', b'N', 0xEE]) {
+        return Err(Error::Protected);
+    }
+    if d.len() < 78 {
+        return Err(Error::NotABook);
+    }
+    if &d[60..68] != b"BOOKMOBI" && &d[60..68] != b"TEXtREAd" {
+        return Err(Error::NotABook);
+    }
+    let n = usize::from(be16(d, 76).ok_or(Error::Damaged)?);
+    if n == 0 || n > MAX_RECORDS {
+        return Err(Error::Damaged);
+    }
+    let start = be32(d, 78).ok_or(Error::TooBig)? as usize;
+    let end = if n > 1 { be32(d, 86).ok_or(Error::TooBig)? as usize } else { usize::MAX };
+    if start > end {
+        return Err(Error::Damaged);
+    }
+    // The first record has to be in what was read.
+    let rec0 = d.get(start..end.min(d.len())).filter(|_| end <= d.len()).ok_or(Error::TooBig)?;
+    let first = parse_header(rec0)?;
+    if first.encryption != 0 {
+        return Err(Error::Protected);
+    }
+    let mut book = Conv::default();
+    fill_details(&mut book, &first, rec0);
+    Ok(book)
+}
+
 /// Reads a Kindle or Palm book. A book with copy protection stops here.
 pub(super) fn from_mobi(d: &[u8]) -> Result<Conv> {
     if d.starts_with(&[0xEA, b'D', b'R', b'M', b'I', b'O', b'N', 0xEE]) {
@@ -200,19 +250,7 @@ pub(super) fn from_mobi(d: &[u8]) -> Result<Conv> {
     let sec = section.as_ref().unwrap_or(&first);
     let text = mobi_text(&db, sec, base)?;
     let mut book = Conv::default();
-    if first.is_mobi {
-        if first.title_off > 0 && first.title_len > 0 && first.title_off + first.title_len <= rec0.len() && first.title_len < MAX_TITLE {
-            book.title = text_in(&rec0[first.title_off..first.title_off + first.title_len], first.encoding);
-        }
-        book.author = first.exth_text(100);
-        book.description = super::strip_angle(&first.exth_text(103));
-        book.date = first.exth_text(106);
-        let t = first.exth_text(503);
-        if !t.is_empty() {
-            book.title = t;
-        }
-        book.language = first.exth_text(524);
-    }
+    fill_details(&mut book, &first, rec0);
     // Pictures are found by record number, from the first image record on.
     let mut pics = Pics { db: &db, image_base: first.first_image, stored: HashMap::new(), book: &mut book };
     let cover_n = first.exth_int(201);
