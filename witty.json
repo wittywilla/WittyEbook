@@ -1,0 +1,163 @@
+{
+  "$schema": "https://schemas.wittymediaserver.com/module/7/manifest.json",
+  "id": "wittyebook",
+  "name": "WittyEbook",
+  "version": "0.6.0-alpha",
+  "publisher": "wittywilla",
+  "license": "AGPL-3.0-or-later",
+  "repo": "wittywilla/WittyEbook",
+  "status": "incomplete",
+  "statusNote": "Marked incomplete until the coming Module API 7 revision: a book's cover is set only where the server lets a module set the pictures of items it claims, and the server doesn't yet send reader page, chapter and search calls to a module that takes books apart (extends.readers book: true).",
+  "api": "7",
+  "server": ">=0.10.0-alpha <0.11.0",
+  "summary": "A reader for books: EPUB, Kindle, FictionBook, Word, OpenDocument, RTF, Markdown, web pages and text, with notes, handwriting and definitions.",
+  "description": "docs/description.md",
+  "categories": [
+    "books"
+  ],
+  "permissions": [
+    {
+      "capability": "data",
+      "why": "Keeps each person's notes, bookmarks and reader settings in a database of its own."
+    },
+    {
+      "capability": "library.read",
+      "why": "Finds a book's files and checks that a person may open the book before it shows or keeps anything for them."
+    },
+    {
+      "capability": "library.write",
+      "why": "Sets a book's cover as the item's picture, when the book carries one and nobody has chosen another."
+    },
+    {
+      "capability": "media.read",
+      "why": "Reads a book's file a part at a time: its chapters when someone reads it, and its title and author when a scan looks at it."
+    },
+    {
+      "capability": "network",
+      "hosts": [
+        "api.dictionaryapi.dev"
+      ],
+      "optional": true,
+      "why": "Looks up a word a person selects in a free online dictionary. Only the word is sent, and only to this address."
+    }
+  ],
+  "processes": {
+    "main": {
+      "run": "on-demand",
+      "idleStop": "2m",
+      "limits": {
+        "memory": "192MB",
+        "cpu": 0.5
+      }
+    }
+  },
+  "build": {
+    "main": {
+      "kind": "rust",
+      "main": "wittyebook"
+    }
+  },
+  "routes": "api.json",
+  "settings": "settings.json",
+  "settingsPages": [
+    {
+      "id": "books",
+      "title": "Books",
+      "keywords": [
+        "reading",
+        "ebook",
+        "epub",
+        "font",
+        "text size",
+        "page colour",
+        "dictionary",
+        "read aloud"
+      ]
+    }
+  ],
+  "extends": {
+    "readers": [
+      {
+        "formats": [
+          "epub",
+          "mobi",
+          "azw",
+          "azw3",
+          "pdb",
+          "fb2",
+          "docx",
+          "odt",
+          "doc",
+          "rtf",
+          "md",
+          "html",
+          "txt"
+        ],
+        "view": "read"
+      }
+    ],
+    "scan": {
+      "libraryKinds": [
+        "books"
+      ],
+      "process": "main",
+      "describe": true,
+      "identify": true,
+      "extensions": [
+        ".epub",
+        ".kepub",
+        ".mobi",
+        ".prc",
+        ".azw",
+        ".azw1",
+        ".azw3",
+        ".kf8",
+        ".pdb",
+        ".fb2",
+        ".fbz",
+        ".docx",
+        ".odt",
+        ".doc",
+        ".rtf",
+        ".md",
+        ".markdown",
+        ".html",
+        ".htm",
+        ".xhtml",
+        ".txt"
+      ]
+    }
+  },
+  "events": {
+    "subscribe": [
+      {
+        "type": "user.deleted",
+        "wake": true
+      },
+      {
+        "type": "library.item.added",
+        "wake": true
+      },
+      {
+        "type": "library.item.changed",
+        "wake": true
+      }
+    ]
+  },
+  "data": {
+    "format": 1,
+    "backup": "saves",
+    "uninstall": "ask",
+    "personal": true
+  },
+  "views": {
+    "read": {
+      "root": "web/dist/read",
+      "title": "Books",
+      "fallback": false,
+      "features": [
+        "clipboard-write"
+      ]
+    }
+  }
+}

@@ -20,6 +20,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { centerline, cite, colorName, Define, exportNotes, Field, fill, HighlightEditor, hits, IconBack, IconBookmark, IconClose, IconContents, IconHandwriting, IconNext, IconNotes, IconPrev, IconSearch, IconSettings, IconSpeaker, IconStop, InkBar, InkDefs, InkStroke, loadInk, NotesPanel, outline, pointPressure, Range, saveInk, SelectionBar, settingBool, settingEnum, settingInt, laterSaver, Sheet, useAnnotations, useColorLabels, useHost, type Ann, type ReaderHost, type DrawTool, type InkPrefs, type Stroke } from '@wittywilla/wittyink'
 import './ebook.css'
 import { turnFor } from './turnKeys'
+import { clearSelection, loadChapter, mountBox, offsetAtPoint, origin, selectedRange, textIndex, type Box, type TextIdx } from './chapterBox'
+import { isNoteLink, resolveLink } from './links'
+import { fromLocator, locator } from './locator'
+import { copyText, openOutside } from './hostApi'
 
 // WittyEbook: the EPUB reader. Book view (two pages side by side), one page or
 // scrolling; the reader's own typography and page colours; brightness and
@@ -30,9 +34,9 @@ import { turnFor } from './turnKeys'
 // Annotations and the place in the book are kept per account on the server,
 // so every device continues where you were.
 //
-// Book pages come from the host with scripts blocked (CSP) and are shown
-// in a sandboxed frame without scripts; this component styles and reads the
-// frame's document from the outside.
+// A chapter comes from the module as HTML the host made safe, and is shown in a
+// shadow root of this page (chapterBox.ts); this component styles and reads that
+// root: where the 0.9 reader had the chapter's frame document, it has `box`.
 
 type Prefs = {
   layout: 'auto' | 'single' | 'book' | 'scroll'; font: number; family: 'publisher' | 'serif' | 'sans' | 'readable' | 'mono'
@@ -42,6 +46,7 @@ type Prefs = {
 // (they can carry a token), and it is kept short.
 const errText = (e: unknown) => String((e as Error)?.message || e || '').replace(/([a-z][a-z0-9+.-]*:\/\/[^\s?#"']*|\/[^\s?#"']*)[?#][^\s"']*/gi, '$1').slice(0, 500)
 const DEF: Prefs = { layout: 'auto', font: 100, family: 'publisher', line: 1.55, margin: 2, justify: true, theme: 'light', brightness: 1, warmth: 0 }
+// What 0.9 kept on the device, once, when the person has saved nothing of their own (see migrate).
 const PREFS_KEY = 'wms.ereader'
 const THEMES: Record<Prefs['theme'], [string, string, string]> = {
   light: ['#ffffff', '#1d1d1f', '#6b6b70'], sepia: ['#f4ecd8', '#3b2f1e', '#7a6a50'], dark: ['#1c1c1e', '#e5e5e7', '#98989d'], black: ['#000000', '#d4d4d6', '#8e8e93'],
@@ -70,9 +75,17 @@ const toSettings = (p: Prefs) => ({
   brightness: Math.round(p.brightness * 100), warmth: Math.round((p.warmth / 0.45) * 100),
 })
 function loadPrefs(host?: ReaderHost): Prefs {
-  let p = DEF
-  try { p = { ...DEF, ...JSON.parse(localStorage.getItem(PREFS_KEY) || '{}') } } catch { /* the defaults */ }
-  return fromSettings(host?.settings?.get('wittyebook'), p)
+  return fromSettings(host?.settings?.get('wittyebook'), DEF)
+}
+// 0.9 kept the reader's choices in the browser's storage. A view has no storage to reach when its page
+// has no origin, and where it has, what was kept is saved once as the person's settings.
+export function migrate(host: ReaderHost, storage: Pick<Storage, 'getItem'> | undefined = (() => { try { return localStorage } catch { return undefined } })()) {
+  const now = host.settings?.get('wittyebook') ?? {}
+  if (now.migrated === 1 || !storage) return
+  let old: Partial<Prefs> | null = null
+  try { old = JSON.parse(storage.getItem(PREFS_KEY) || 'null') } catch { /* nothing usable */ }
+  if (!old || typeof old !== 'object') return
+  host.settings?.save('wittyebook', { ...toSettings(fromSettings(undefined, { ...DEF, ...old })), migrated: 1 })
 }
 const fmtMin = (m: number) => (m < 1 ? 'less than a minute' : m < 60 ? `${Math.round(m)} min` : `${Math.floor(m / 60)} h ${Math.round(m % 60)} min`)
 // A link target inside the book, relative to the chapter it is in.
@@ -80,19 +93,8 @@ const resolve = (base: string, rel: string) => decodeURIComponent(new URL(rel, '
 
 // ---------------------------------------------------------------- text anchors
 
-// The text of a chapter as one string, with the text node behind each part,
+// The text of a chapter as one string (chapterBox.ts), with the text node behind each part,
 // so a highlight's quote or an ink stroke's word can be found again.
-type TextIdx = { text: string; nodes: { node: Text; start: number }[] }
-function textIndex(doc: Document): TextIdx {
-  const nodes: TextIdx['nodes'] = []
-  let text = ''
-  const walker = doc.createTreeWalker(doc.body || doc.documentElement, NodeFilter.SHOW_TEXT)
-  for (let n = walker.nextNode(); n; n = walker.nextNode()) {
-    nodes.push({ node: n as Text, start: text.length })
-    text += n.nodeValue || ''
-  }
-  return { text, nodes }
-}
 
 function findQuote(idx: TextIdx, quote: string, prefix: string): number {
   if (!quote) return -1
@@ -114,39 +116,36 @@ function nodeAt(idx: TextIdx, at: number) {
   return idx.nodes[lo]
 }
 
-// Where character `at` is on screen (the frame's coordinates).
-function charRect(doc: Document, idx: TextIdx, at: number): { x: number; y: number } | null {
+// Where character `at` is on screen, from the page's top left.
+function charRect(box: Box, idx: TextIdx, at: number): { x: number; y: number } | null {
   if (!idx.nodes.length) return null
   const n = nodeAt(idx, at)
   const len = (n.node.nodeValue || '').length
   const o = Math.max(0, Math.min(len - 1, at - n.start))
-  const r = doc.createRange()
+  const r = document.createRange()
   r.setStart(n.node, o)
   r.setEnd(n.node, Math.min(len, o + 1))
   const rect = r.getClientRects()[0] || r.getBoundingClientRect()
-  return rect ? { x: rect.left, y: rect.top } : null
+  const from = origin(box)
+  return rect ? { x: rect.left - from.left, y: rect.top - from.top } : null
 }
 
-// The text offset under a point in the frame.
-function offsetAt(doc: Document, idx: TextIdx, x: number, y: number): number {
-  const d = doc as any
-  let node: Node | null = null, off = 0
-  if (d.caretPositionFromPoint) { const c = d.caretPositionFromPoint(x, y); if (c) { node = c.offsetNode; off = c.offset } }
-  else if (d.caretRangeFromPoint) { const c = d.caretRangeFromPoint(x, y); if (c) { node = c.startContainer; off = c.startOffset } }
-  const hit = idx.nodes.find((n) => n.node === node)
-  return hit ? hit.start + off : -1
+// The text offset under a point of the page (from its top left).
+function offsetAt(box: Box, idx: TextIdx, x: number, y: number): number {
+  const from = origin(box)
+  return offsetAtPoint(box, idx, x + from.left, y + from.top)
 }
 
 // Wraps text from start to end in <mark> elements (one per text node).
-function wrap(doc: Document, idx: TextIdx, start: number, end: number, attrs: Record<string, string>): HTMLElement[] {
+function wrap(idx: TextIdx, start: number, end: number, attrs: Record<string, string>): HTMLElement[] {
   const marks: HTMLElement[] = []
   for (const { node, start: ns } of idx.nodes) {
     const ne = ns + (node.nodeValue || '').length
     if (ne <= start || ns >= end) continue
-    const r = doc.createRange()
+    const r = document.createRange()
     r.setStart(node, Math.max(start, ns) - ns)
     r.setEnd(node, Math.min(end, ne) - ns)
-    const m = doc.createElement('mark')
+    const m = document.createElement('mark')
     for (const [k, v] of Object.entries(attrs)) m.setAttribute(k, v)
     try { r.surroundContents(m); marks.push(m) } catch { /* range across elements: skip that part */ }
   }
@@ -169,11 +168,11 @@ export default function EpubReader() {
   const totalWords = words.reduce((a, b) => a + b, 0) || 1
   const [p, setP] = useState(() => loadPrefs(host))
   const savePrefs = useMemo(() => laterSaver(host.settings ? (v) => host.settings!.save('wittyebook', v) : undefined), [host])
-  const start = host.start
-  const [chapter, setChapter] = useState(Math.min(Math.floor(start), Math.max(0, spine.length - 1)))
+  const at = fromLocator(host.start, spine.length)
+  const [chapter, setChapter] = useState(at.chapter)
   const [page, setPage] = useState(0)
   const [pages, setPages] = useState(1)
-  const pending = useRef<{ frac?: number; quote?: { quote: string; prefix: string }; anchor?: string } | null>({ frac: start % 1 })
+  const pending = useRef<{ frac?: number; quote?: { quote: string; prefix: string }; anchor?: string } | null>({ frac: at.fraction })
   const A = useAnnotations()
   const anns = A.anns
   const [labels, setLabel] = useColorLabels()
@@ -189,15 +188,18 @@ export default function EpubReader() {
   const [ink, setInkState] = useState(() => loadInk(host))
   const [inkMode, setInkMode] = useState(false)
   const [tick, setTick] = useState(0) // the layout moved: place ink again
-  const frame = useRef<HTMLIFrameElement | null>(null)
+  const pageEl = useRef<HTMLDivElement | null>(null) // the shadow root's host: the page
+  const boxRef = useRef<Box | null>(null)
+  const [voices, setVoices] = useState(() => typeof speechSynthesis !== 'undefined' && speechSynthesis.getVoices().length > 0)
   const live = useRef<SVGPathElement | null>(null)
   const drawing = useRef<null | { id: number; tool: DrawTool | 'eraser'; pts: number[]; gone: Set<number> }>(null)
   const lastDraw = useRef(0)
+  const seenPen = useRef(false)
   const turnTimes = useRef<number[]>([])
   const barTimer = useRef<any>(null)
   const savePos = useRef(-1)
 
-  const setPrefs = (v: Partial<Prefs>) => setP((cur) => { const n = { ...cur, ...v }; try { localStorage.setItem(PREFS_KEY, JSON.stringify(n)) } catch { /* ignore */ } savePrefs(toSettings(n)); return n })
+  const setPrefs = (v: Partial<Prefs>) => setP((cur) => { const n = { ...cur, ...v }; savePrefs(toSettings(n)); return n })
   const setInk = (v: Partial<InkPrefs>) => setInkState((cur) => { const n = { ...cur, ...v }; saveInk(n, host); return n })
   // Two pages need room: "Auto" shows them on wide landscape screens, and
   // even "Two pages" shows one on a phone.
@@ -212,6 +214,7 @@ export default function EpubReader() {
   const edgeHover = (y: number) => { if (y < 72 || y > window.innerHeight - 96) pokeBar() }
 
 
+  // The place is "<chapter>.<fraction>"; the kit saves it a moment after the last turn.
   const save = useCallback((pos: number) => {
     if (Math.abs(pos - savePos.current) < 0.002) return
     savePos.current = pos
@@ -220,47 +223,47 @@ export default function EpubReader() {
 
   // ---------------------------------------------------------- layout
   const geometry = () => {
-    // The frame's exact width: rounding it would make the columns drift
+    // The page's exact width: rounding it would make the columns drift
     // from the pages a little more on every turn.
-    const r = frame.current!.getBoundingClientRect()
+    const r = pageEl.current!.getBoundingClientRect()
     const W = r.width, H = Math.floor(r.height)
     const gap = Math.max(32, Math.round(W * 0.04))
     return { W, H, gap, step: W + gap }
   }
-  // The chapter's document once it has loaded (before that the frame holds
-  // an empty page, and laying that out would save a wrong position).
+  // The chapter's box once it has loaded (before that the page holds the last chapter, or nothing,
+  // and laying that out would save a wrong position).
   const loaded = useRef(false)
-  const doc = () => (loaded.current && frame.current?.contentDocument) || null
-  const em = (d: Document) => parseFloat(d.defaultView?.getComputedStyle(d.body).fontSize || '16') || 16
+  const doc = () => (loaded.current && boxRef.current) || null
+  const em = (d: Box) => parseFloat(getComputedStyle(d.body).fontSize || '16') || 16
 
   const style = () => {
     const d = doc()
-    if (!d?.documentElement || !frame.current) return
+    if (!d || !pageEl.current) return
     const [bg, fg, muted] = THEMES[p.theme]
     const { H, gap } = geometry()
-    let st = d.getElementById('wms-style') as HTMLStyleElement | null
-    if (!st) { st = d.createElement('style'); st.id = 'wms-style'; (d.head || d.documentElement).appendChild(st) }
     const fam = FAMILIES[p.family]
-    st.textContent = `
-      html{background:${bg}!important;color:${fg}!important;font-size:${p.font}%!important;-webkit-text-size-adjust:none;touch-action:${inkMode ? 'none' : paged ? 'pinch-zoom' : 'auto'}}
-      ${inkMode ? 'html{cursor:crosshair;-webkit-user-select:none;user-select:none}' : ''}
-      body{margin:0!important;background:transparent!important;color:inherit!important;line-height:${p.line}!important;${paged ? 'padding:0!important' : 'padding:28px 0 120px!important'}}
-      ${fam ? `body,p,div,span,li,td,blockquote,h1,h2,h3,h4,h5,h6{font-family:${fam}!important}` : ''}
-      p,li{text-align:${p.justify ? 'justify' : 'start'}!important;hyphens:${p.justify ? 'auto' : 'manual'}}
-      a{color:inherit!important} img,svg,video{max-width:100%!important;height:auto!important;max-height:${H - 80}px!important;object-fit:contain}
-      ::selection{background:rgba(10,132,255,.3)}
+    // The page is the shadow root's host (the module turned the chapter's html and body rules into :host
+    // rules); .wk-body is the content. The reader's rules are !important, over the chapter's.
+    d.style.textContent = `
+      :host{display:block!important;background:${bg}!important;color:${fg}!important;font-size:${p.font}%!important;-webkit-text-size-adjust:none;touch-action:${inkMode ? 'none' : paged ? 'pinch-zoom' : 'auto'};margin:0!important;padding:0!important}
+      ${inkMode ? ':host{cursor:crosshair;-webkit-user-select:none;user-select:none}' : ''}
+      .wk-body{margin:0!important;background:transparent!important;color:inherit!important;line-height:${p.line}!important;${paged ? 'padding:0!important' : 'padding:28px 0 120px!important'}}
+      ${fam ? `.wk-body,.wk-body p,.wk-body div,.wk-body span,.wk-body li,.wk-body td,.wk-body blockquote,.wk-body h1,.wk-body h2,.wk-body h3,.wk-body h4,.wk-body h5,.wk-body h6{font-family:${fam}!important}` : ''}
+      .wk-body p,.wk-body li{text-align:${p.justify ? 'justify' : 'start'}!important;hyphens:${p.justify ? 'auto' : 'manual'}}
+      .wk-body a{color:inherit!important} .wk-body img,.wk-body svg,.wk-body video{max-width:100%!important;height:auto!important;max-height:${H - 80}px!important;object-fit:contain}
+      .wk-body ::selection{background:rgba(10,132,255,.3)}
       mark[data-ann]{background:var(--c)!important;color:inherit!important;border-radius:2px;cursor:pointer}
       mark[data-ann][data-note]{text-decoration:underline dotted ${muted};text-underline-offset:3px}
       mark.wms-flash{background:rgba(255,159,10,.55)!important;color:inherit!important}
-      ${paged ? `html{height:${H}px!important;column-count:${cols}!important;column-width:auto!important;column-gap:${gap}px!important;column-fill:auto!important;overflow:hidden!important}
-      body{height:${H}px!important;box-sizing:border-box}` : 'html{overflow-y:auto!important}'}`
+      ${paged ? `:host{height:${H}px!important;column-count:${cols}!important;column-width:auto!important;column-gap:${gap}px!important;column-fill:auto!important;overflow:hidden!important}
+      .wk-body{height:${H}px!important;box-sizing:border-box}` : ':host{height:100%!important;overflow-y:auto!important;overflow-x:hidden!important}'}`
   }
 
   const measure = () => {
     const d = doc()
     if (!d || !paged) return 1
     const { step, gap } = geometry()
-    const n = Math.max(1, Math.ceil((d.documentElement.scrollWidth + gap) / step - 0.01))
+    const n = Math.max(1, Math.ceil((d.el.scrollWidth + gap) / step - 0.01))
     setPages(n)
     return n
   }
@@ -268,9 +271,9 @@ export default function EpubReader() {
     const d = doc()
     if (!d) return
     if (paged) {
-      d.documentElement.scrollLeft = pg * geometry().step
+      d.el.scrollLeft = pg * geometry().step
       if (animate && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-        frame.current?.parentElement?.animate([{ opacity: 0.55, transform: `translateX(${animate * 18}px)` }, { opacity: 1, transform: 'none' }], { duration: 170, easing: 'ease-out' })
+        pageEl.current?.animate([{ opacity: 0.55, transform: `translateX(${animate * 18}px)` }, { opacity: 1, transform: 'none' }], { duration: 170, easing: 'ease-out' })
       }
     }
     setPage(pg)
@@ -279,7 +282,7 @@ export default function EpubReader() {
   // Keeps the same place after the text reflows (settings or window size).
   const relayout = () => {
     const d = doc()
-    if (!d?.documentElement) return
+    if (!d) return
     const frac = page / Math.max(1, pages)
     style()
     const n = measure()
@@ -290,8 +293,8 @@ export default function EpubReader() {
   // Marks for this chapter's highlights.
   const paint = useCallback(() => {
     const d = doc()
-    if (!d?.body) return
-    d.querySelectorAll('mark[data-ann]').forEach(unwrap)
+    if (!d) return
+    d.body.querySelectorAll('mark[data-ann]').forEach(unwrap)
     d.body.normalize()
     for (const a of anns.filter((x) => x.kind === 'highlight' && x.chapter === chapter)) {
       const idx = textIndex(d)
@@ -300,7 +303,7 @@ export default function EpubReader() {
       const attrs: Record<string, string> = { 'data-ann': String(a.id), style: `--c:${fill(a.color)}` }
       if (a.note) attrs['data-note'] = '1'
       if (labels[a.color]) attrs.title = labels[a.color]
-      wrap(d, idx, at, at + a.quote.length, attrs)
+      wrap(idx, at, at + a.quote.length, attrs)
     }
     setTick((t) => t + 1)
   }, [anns, chapter, labels])
@@ -309,7 +312,7 @@ export default function EpubReader() {
   const pageOf = (el: Element) => {
     const d = doc()!
     if (!paged) return 0
-    return Math.max(0, Math.floor((el.getBoundingClientRect().left + d.documentElement.scrollLeft + 2) / geometry().step))
+    return Math.max(0, Math.floor((el.getBoundingClientRect().left - origin(d).left + d.el.scrollLeft + 2) / geometry().step))
   }
   const reveal = (el: Element) => { if (paged) show(pageOf(el)); else el.scrollIntoView({ block: 'center' }) }
   const goToQuote = (quote: string, prefix: string) => {
@@ -318,7 +321,7 @@ export default function EpubReader() {
     const idx = textIndex(d)
     const at = findQuote(idx, quote, prefix)
     if (at < 0) return
-    const marks = wrap(d, idx, at, at + quote.length, { class: 'wms-flash' })
+    const marks = wrap(idx, at, at + quote.length, { class: 'wms-flash' })
     if (!marks.length) return
     reveal(marks[0])
     setTimeout(() => marks.forEach(unwrap), 1800)
@@ -331,7 +334,7 @@ export default function EpubReader() {
     const n = measure()
     const to = pending.current
     pending.current = null
-    const target = to?.anchor ? d.getElementById(to.anchor) : null
+    const target = to?.anchor ? d.root.getElementById(to.anchor) : null
     if (to?.quote) { if (paged) show(0); requestAnimationFrame(() => goToQuote(to.quote!.quote, to.quote!.prefix)) }
     else if (target) { if (paged) show(0); reveal(target) }
     else if (to?.frac) {
@@ -341,7 +344,7 @@ export default function EpubReader() {
       const idx = textIndex(d)
       const at = charRect(d, idx, Math.floor(to.frac * idx.text.length))
       if (paged) show(at ? Math.min(n - 1, Math.max(0, Math.floor((at.x + 1) / geometry().step))) : Math.min(n - 1, Math.floor(to.frac * n)))
-      else { d.defaultView?.scrollTo(0, at ? at.y - 40 : to.frac * d.documentElement.scrollHeight); setTick((t) => t + 1) }
+      else { d.el.scrollTo(0, at ? d.el.scrollTop + at.y - 40 : to.frac * d.el.scrollHeight); setTick((t) => t + 1) }
     } else show(0)
   }
 
@@ -362,14 +365,10 @@ export default function EpubReader() {
   // Input in the chapter goes through H, so listeners added once per chapter
   // always reach this render's handlers (and its state).
   const H = useRef<Record<string, ((e: any) => void) | undefined>>({})
-  // True after a press of the mouse, a finger or a pen, false after a key: the page shows its focus ring only when a key
-  // (Tab, a remote) brought focus to it.
-  const byPointer = useRef(false)
-  useEffect(() => {
-    const down = () => { byPointer.current = true }, key = () => { byPointer.current = false }
-    window.addEventListener('pointerdown', down, true); window.addEventListener('keydown', key, true)
-    return () => { window.removeEventListener('pointerdown', down, true); window.removeEventListener('keydown', key, true) }
-  }, [])
+  // The page is the shadow root's host. Its events bubble out of the shadow root, so the keys are heard on the
+  // window (below), and the pointer, mouse and touch on the page. Focus rings are the page's own :focus-visible.
+  // Coordinates from here on are measured from the page's top left, as the frame's were.
+  const rel = (e: { clientX: number; clientY: number }) => { const o = pageEl.current!.getBoundingClientRect(); return { x: e.clientX - o.left, y: e.clientY - o.top } }
   const onLoad = () => {
     loaded.current = true
     const d = doc()
@@ -377,30 +376,44 @@ export default function EpubReader() {
     style()
     paint()
     place()
-    const on = (target: EventTarget, type: string, name: string, opts?: AddEventListenerOptions) => target.addEventListener(type, (e) => H.current[name]?.(e), opts)
-    on(d, 'keydown', 'key')
-    on(d, 'mouseup', 'select')
-    on(d, 'click', 'click')
-    on(d, 'mousemove', 'hover', { passive: true })
-    on(d, 'pointerdown', 'down')
-    on(d, 'pointermove', 'move')
-    on(d, 'pointerup', 'up')
-    on(d, 'pointercancel', 'up')
-    on(d, 'touchstart', 'touchstart', { passive: true })
-    on(d, 'touchend', 'touchend')
-    // How focus last moved, for the page's focus ring.
-    d.addEventListener('pointerdown', () => { byPointer.current = true }, true)
-    d.addEventListener('keydown', () => { byPointer.current = false }, true)
-    // Tab moves focus into the chapter's own document: neither the iframe's focus event nor :focus says so, its window's
-    // focus and blur do.
-    const fr = frame.current, w = d.defaultView
-    if (fr && w) {
-      w.addEventListener('focus', () => fr.toggleAttribute('data-keyed', !byPointer.current))
-      w.addEventListener('blur', () => fr.removeAttribute('data-keyed'))
-    }
-    if (d.defaultView) on(d.defaultView, 'scroll', 'scroll', { passive: true })
   }
+  // Events on the page reach this render's handlers, whichever render added them.
+  useEffect(() => {
+    const el = pageEl.current
+    if (!el) return
+    const on = (type: string, name: string, opts?: AddEventListenerOptions) => {
+      const f = (e: Event) => H.current[name]?.(e)
+      el.addEventListener(type, f, opts)
+      return () => el.removeEventListener(type, f, opts)
+    }
+    const offs = [
+      on('mouseup', 'select'), on('click', 'click'), on('mousemove', 'hover', { passive: true }), on('pointerdown', 'down'), on('pointermove', 'move'),
+      on('pointerup', 'up'), on('pointercancel', 'up'), on('touchstart', 'touchstart', { passive: true }), on('touchend', 'touchend'), on('scroll', 'scroll', { passive: true }),
+    ]
+    return () => offs.forEach((f) => f())
+  }, [])
 
+  // A chapter is fetched as HTML the host made safe, and shown in the page's shadow root. A turn that comes
+  // before the chapter has loaded waits (`loaded` is false), and a chapter that is slow doesn't show over a newer one.
+  const shown = useRef(-1)
+  useEffect(() => {
+    const el = pageEl.current
+    if (!el) return
+    const box = boxRef.current ?? (boxRef.current = mountBox(el))
+    let current = true
+    loaded.current = false
+    host.epub!.chapterHtml(spine[chapter]).then((html) => {
+      if (!current) return
+      loadChapter(box, html)
+      shown.current = chapter
+      onLoad()
+    }).catch((e) => {
+      if (!current) return
+      if (!reported.current.has(chapter)) { reported.current.add(chapter); host.report?.('warn', 'a chapter could not be loaded', { stack: errText(e), page: String(chapter + 1) }) }
+      toast('This chapter could not be loaded')
+    })
+    return () => { current = false }
+  }, [chapter]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { relayout() }, [p.layout, p.font, p.family, p.line, p.margin, p.justify, p.theme, cols, inkMode]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     let raf = 0
@@ -409,8 +422,8 @@ export default function EpubReader() {
     return () => { window.removeEventListener('resize', r); cancelAnimationFrame(raf) }
   })
   useEffect(() => { paint() }, [paint])
-  useEffect(() => { if (inkMode) { setSel(null); setEdit(null); doc()?.getSelection()?.removeAllRanges() } }, [inkMode]) // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { if (paged && loaded.current) save(chapter + textFrac()) }, [chapter, page, pages, paged, save]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (inkMode) { setSel(null); setEdit(null); const d = doc(); if (d) clearSelection(d) } }, [inkMode]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (paged && loaded.current) save(locator(chapter, textFrac())) }, [chapter, page, pages, paged, save]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // ---------------------------------------------------------- navigation
   const goChapter = (c: number, to: { frac?: number; quote?: { quote: string; prefix: string }; anchor?: string } = {}) => {
@@ -426,15 +439,14 @@ export default function EpubReader() {
     if (paged) {
       if (page + dir >= 0 && page + dir < pages) { show(page + dir, -dir); return }
     } else {
-      const w = doc()?.defaultView
-      const el = doc()?.documentElement
-      if (w && el && !(dir > 0 && w.scrollY + w.innerHeight >= el.scrollHeight - 4) && !(dir < 0 && w.scrollY <= 0)) { w.scrollBy({ top: dir * w.innerHeight * 0.9, behavior: 'smooth' }); return }
+      const el = doc()?.el
+      if (el && !(dir > 0 && el.scrollTop + el.clientHeight >= el.scrollHeight - 4) && !(dir < 0 && el.scrollTop <= 0)) { el.scrollBy({ top: dir * el.clientHeight * 0.9, behavior: 'smooth' }); return }
     }
     goChapter(chapter + dir, { frac: dir < 0 ? 0.9999 : 0 })
   }
 
   const onKey = (e: KeyboardEvent) => {
-    if ((e.target as HTMLElement)?.closest?.('input, textarea, select')) return
+    if (((e.composedPath()[0] ?? e.target) as HTMLElement)?.closest?.('input, textarea, select')) return
     const mod = e.ctrlKey || e.metaKey
     if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); if (e.shiftKey) A.redo(); else A.undo(); return }
     if (mod && e.key.toLowerCase() === 'y') { e.preventDefault(); A.redo(); return }
@@ -455,30 +467,24 @@ export default function EpubReader() {
   }
   useEffect(() => { const k = (e: KeyboardEvent) => H.current.key?.(e); window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k) }, [])
 
-  // Links: footnotes open in a pop-up, links in the book go to that place,
-  // and web links open in a new tab (the frame itself never navigates).
+  // Links: footnotes open in a pop-up, links in the book go to that place (the module made them paths in the
+  // book), and web links open outside (the page itself never navigates).
   const followLink = (a: HTMLAnchorElement) => {
-    const href = a.getAttribute('href') || ''
-    if (/^[a-z][a-z0-9+.-]*:/i.test(href)) {
-      if (/^(https?|mailto):/i.test(href)) window.open(href, '_blank', 'noopener,noreferrer')
-      return
-    }
-    const [file, anchor = ''] = href.split('#')
-    const target = file ? resolve(spine[chapter], file) : spine[chapter]
-    const c = spine.indexOf(target)
-    if (c < 0) return
-    const isNote = /noteref/.test(a.getAttribute('epub:type') || a.getAttribute('role') || '') || /^\[?[\divx*†‡§]{1,4}\]?$/i.test((a.textContent || '').trim())
+    const t = resolveLink(spine, chapter, a.getAttribute('href') || '')
+    if (t.kind === 'outside') { void openOutside(t.url); return }
+    if (t.kind !== 'place') return
+    const { chapter: c, anchor } = t
+    const isNote = isNoteLink(a.getAttribute('epub:type'), a.getAttribute('role'), a.textContent || '')
     if (!isNote || !anchor) { goChapter(c, { anchor }); return }
-    const pick = (d: Document) => {
-      const el = d.getElementById(anchor)
+    const pick = (root: { getElementById(id: string): Element | null }) => {
+      const el = root.getElementById(anchor)
       const box = el && (el.closest('aside, li, p, div, section') || el)
       return (box?.textContent || '').replace(/\s+/g, ' ').trim()
     }
     const showNote = (text: string) => { if (text) setFoot({ text: text.slice(0, 2000), chapter: c, anchor }); else goChapter(c, { anchor }) }
-    if (c === chapter) { showNote(pick(doc()!)); return }
-    fetch(host.epub!.chapterUrl(spine[c])).then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.text() }).then((t) => {
-      let d = new DOMParser().parseFromString(t, 'application/xhtml+xml')
-      if (d.querySelector('parsererror')) d = new DOMParser().parseFromString(t, 'text/html')
+    if (c === chapter) { showNote(pick(doc()!.root)); return }
+    host.epub!.chapterHtml(spine[c]).then((t) => {
+      const d = new DOMParser().parseFromString(t, 'text/html')
       showNote(pick(d))
     }).catch((e) => {
       // Once per chapter, however often it is tried.
@@ -488,20 +494,21 @@ export default function EpubReader() {
   }
 
   const onClickDoc = (e: MouseEvent) => {
-    const d = doc()!
-    const target = e.target as HTMLElement
-    const link = target.closest('a[href]') as HTMLAnchorElement | null
+    const d = doc()
+    if (!d) return
+    const target = (e.composedPath()[0] ?? e.target) as HTMLElement
+    const link = target.closest?.('a[href]') as HTMLAnchorElement | null
     if (link) e.preventDefault()
     if (inkMode || Date.now() - lastDraw.current < 400) return
     if (link) { followLink(link); return }
-    const mark = target.closest('mark[data-ann]')
+    const mark = target.closest?.('mark[data-ann]')
     if (mark) {
       const a = anns.find((x) => String(x.id) === mark.getAttribute('data-ann'))
-      if (a) { const r = mark.getBoundingClientRect(); const o = frame.current!.getBoundingClientRect(); setEdit({ ann: a, x: o.left + r.left + r.width / 2, y: o.top + r.bottom }); return }
+      if (a) { const r = mark.getBoundingClientRect(); setEdit({ ann: a, x: r.left + r.width / 2, y: r.bottom }); return }
     }
-    if (d.getSelection()?.toString()) return
+    if (selectedRange(d)?.toString()) return
     setFoot(null)
-    const x = e.clientX / frame.current!.clientWidth
+    const x = rel(e).x / pageEl.current!.clientWidth
     if (x < 0.25) turn(-1)
     else if (x > 0.75) turn(1)
     else { setSel(null); setEdit(null); if (bar) setBar(false); else pokeBar() }
@@ -509,30 +516,29 @@ export default function EpubReader() {
 
   const onSelect = () => {
     const d = doc()
-    const s = d?.getSelection()
-    if (!d || !s || s.isCollapsed || !s.rangeCount || inkMode) { setSel(null); return }
-    const range = s.getRangeAt(0)
+    const range = d && !inkMode ? selectedRange(d) : null
+    if (!d || !range) { setSel(null); return }
     const quote = range.toString()
     if (!quote.trim()) { setSel(null); return }
     // Context around the quote, from the same text the marks are built on.
     const idx = textIndex(d)
-    const pre = d.createRange()
+    const pre = document.createRange()
     pre.setStart(d.body, 0)
     pre.setEnd(range.startContainer, range.startOffset)
     const at = pre.toString().length
     const r = range.getBoundingClientRect()
-    const o = frame.current!.getBoundingClientRect()
-    setSel({ x: o.left + r.left + r.width / 2, y: o.top + r.top, y2: o.top + r.bottom, quote, prefix: idx.text.slice(Math.max(0, at - 40), at), suffix: idx.text.slice(at + quote.length, at + quote.length + 40) })
+    setSel({ x: r.left + r.width / 2, y: r.top, y2: r.bottom, quote, prefix: idx.text.slice(Math.max(0, at - 40), at), suffix: idx.text.slice(at + quote.length, at + quote.length + 40) })
     setEdit(null)
   }
 
   // ---------------------------------------------------------- annotations
-  const posNow = () => chapter + textFrac()
+  const posNow = () => locator(chapter, textFrac())
   const deleteAnn = (a: Ann, undoable = true) => { setEdit(null); return A.remove(a, undoable) }
   const addHighlight = async (color: string, range = sel) => {
     if (!range) return null
     const a = await A.add({ kind: 'highlight', chapter, pos: posNow(), quote: range.quote, prefix: range.prefix, suffix: range.suffix, color: colorName(color) })
-    doc()?.getSelection()?.removeAllRanges()
+    const d = doc()
+    if (d) clearSelection(d)
     setSel(null)
     return a
   }
@@ -541,9 +547,9 @@ export default function EpubReader() {
   const bookmarkHere = useMemo(() => {
     const d = doc()
     const marks = anns.filter((a) => a.kind === 'bookmark' && a.chapter === chapter)
-    if (!d || !marks.length || !frame.current) return undefined
+    if (!d || !marks.length || !pageEl.current) return undefined
     const idx = textIndex(d)
-    const W = frame.current.clientWidth, Hh = frame.current.clientHeight
+    const W = pageEl.current.clientWidth, Hh = pageEl.current.clientHeight
     return marks.find((a) => {
       const r = charRect(d, idx, Math.floor((a.pos - chapter) * idx.text.length))
       return !!r && r.x >= -2 && r.x < W && (paged || (r.y >= 0 && r.y < Hh))
@@ -564,10 +570,10 @@ export default function EpubReader() {
   const placed = useMemo(() => {
     const d = doc()
     const strokes = anns.filter((a) => a.kind === 'ink' && a.chapter === chapter)
-    if (!d?.body || !strokes.length || !frame.current) return []
+    if (!d || !strokes.length || !pageEl.current) return []
     const idx = textIndex(d)
     const k = em(d)
-    const W = frame.current.clientWidth, Hh = frame.current.clientHeight
+    const W = pageEl.current.clientWidth, Hh = pageEl.current.clientHeight
     const out: { a: Ann; s: Stroke; x: number; y: number; em: number }[] = []
     for (const a of strokes) {
       let s: Stroke
@@ -581,9 +587,9 @@ export default function EpubReader() {
 
   const onDown = (e: PointerEvent) => {
     const pen = e.pointerType === 'pen'
-    if (pen && !ink.penOnly && !localStorage.getItem('wms.ink.pen')) {
+    if (pen && !ink.penOnly && !seenPen.current) {
       // The first pen: fingers stop drawing, so a resting palm leaves no marks.
-      try { localStorage.setItem('wms.ink.pen', '1') } catch { /* ignore */ }
+      seenPen.current = true
       setInk({ penOnly: true })
     }
     const active = inkMode ? !(ink.penOnly && e.pointerType === 'touch') : pen && ink.autoPen
@@ -593,8 +599,9 @@ export default function EpubReader() {
     if (e.button !== 0 && !eraser) return
     e.preventDefault()
     setSel(null); setEdit(null); setFoot(null)
-    doc()?.getSelection()?.removeAllRanges()
-    try { (e.target as Element).setPointerCapture?.(e.pointerId) } catch { /* ignore */ }
+    const d = doc()
+    if (d) clearSelection(d)
+    try { pageEl.current?.setPointerCapture?.(e.pointerId) } catch { /* ignore */ }
     const tool: DrawTool | 'eraser' = eraser ? 'eraser' : ink.tool === 'eraser' ? 'pen' : ink.tool
     drawing.current = { id: e.pointerId, tool, pts: [], gone: new Set() }
     const lp = live.current
@@ -612,13 +619,15 @@ export default function EpubReader() {
     const dr = drawing.current!
     if (dr.tool === 'eraser') {
       for (const o of placed) {
-        if (!dr.gone.has(o.a.id) && hits(o.s.pts, o.s.w, (e.clientX - o.x) / o.em, (e.clientY - o.y) / o.em, 6 / o.em)) { dr.gone.add(o.a.id); deleteAnn(o.a) }
+        const { x, y } = rel(e)
+        if (!dr.gone.has(o.a.id) && hits(o.s.pts, o.s.w, (x - o.x) / o.em, (y - o.y) / o.em, 6 / o.em)) { dr.gone.add(o.a.id); deleteAnn(o.a) }
       }
       return
     }
     const n = dr.pts.length
-    if (n && Math.hypot(e.clientX - dr.pts[n - 3], e.clientY - dr.pts[n - 2]) < 0.75) return
-    dr.pts.push(e.clientX, e.clientY, pointPressure(e, dr.tool, ink.pressure))
+    const { x, y } = rel(e)
+    if (n && Math.hypot(x - dr.pts[n - 3], y - dr.pts[n - 2]) < 0.75) return
+    dr.pts.push(x, y, pointPressure(e, dr.tool, ink.pressure))
   }
   const onMove = (e: PointerEvent) => {
     const dr = drawing.current
@@ -678,7 +687,7 @@ export default function EpubReader() {
   const speech = useRef<{ stop: boolean }>({ stop: true })
   const readAloud = (fromQuote?: string) => {
     const synth = window.speechSynthesis
-    if (!synth) { toast('This browser cannot read aloud'); return }
+    if (!synth || !voices) { toast('This device has no voice to read aloud'); return }
     if (speaking) { speech.current.stop = true; synth.cancel(); setSpeaking(false); return }
     const token = { stop: false }
     speech.current = token
@@ -699,7 +708,7 @@ export default function EpubReader() {
         const b = blocks[i++]
         if (paged) H.current.show?.(b)
         const u = new SpeechSynthesisUtterance(b.textContent || '')
-        u.lang = d.documentElement.lang || 'en'
+        u.lang = d.body.querySelector('[lang]')?.getAttribute('lang') || info.language || document.documentElement.lang || navigator.language || 'en'
         u.rate = Number(settingEnum(host.settings?.get('wittyebook')?.readAloudSpeed, ['0.75', '1', '1.25', '1.5', '2'] as const, '1'))
         u.onend = next
         u.onerror = () => setSpeaking(false)
@@ -710,17 +719,26 @@ export default function EpubReader() {
     run()
   }
   useEffect(() => () => { speech.current.stop = true; window.speechSynthesis?.cancel() }, [])
+  // The voices come when the device has them. With none, the read aloud buttons are left out.
+  useEffect(() => {
+    if (typeof speechSynthesis === 'undefined') return
+    const f = () => setVoices(speechSynthesis.getVoices().length > 0)
+    f()
+    speechSynthesis.addEventListener?.('voiceschanged', f)
+    return () => speechSynthesis.removeEventListener?.('voiceschanged', f)
+  }, [])
 
   // Touch swipes turn pages (unless a finger is drawing).
   const touchX = useRef<number | null>(null)
   H.current = {
     key: onKey, select: onSelect, click: onClickDoc, down: onDown, move: onMove, up: onUp,
     show: (b: Element) => reveal(b),
-    hover: (e: MouseEvent) => { if (!drawing.current) edgeHover((frame.current?.getBoundingClientRect().top || 0) + e.clientY) },
+    hover: (e: MouseEvent) => { if (!drawing.current) edgeHover(e.clientY) },
     nextChapter: chapter + 1 < spine.length ? () => goChapter(chapter + 1) : undefined,
     touchstart: (e: TouchEvent) => { touchX.current = drawing.current ? null : e.touches[0].clientX },
     touchend: (e: TouchEvent) => {
-      if (touchX.current === null || doc()?.getSelection()?.toString()) { setTimeout(onSelect, 50); return }
+      const d = doc()
+      if (touchX.current === null || (d && selectedRange(d)?.toString())) { setTimeout(onSelect, 50); return }
       const dx = e.changedTouches[0].clientX - touchX.current
       touchX.current = null
       if (Math.abs(dx) > 50 && paged && !drawing.current) turn(dx < 0 ? 1 : -1)
@@ -728,8 +746,8 @@ export default function EpubReader() {
     },
     scroll: () => {
       if (paged) return
-      const el = doc()!.documentElement
-      save(chapter + (el.scrollTop + el.clientHeight >= el.scrollHeight - 4 ? 0.9999 : textFrac()))
+      const el = doc()!.el
+      save(locator(chapter, el.scrollTop + el.clientHeight >= el.scrollHeight - 4 ? 0.9999 : textFrac()))
       setTick((t) => t + 1)
     },
   }
@@ -766,8 +784,7 @@ export default function EpubReader() {
   return (
     <div className={'reader epub2 theme-' + p.theme + (paged ? ' paged' : '') + (inkMode ? ' inking' : '')} style={{ background: bg, color: fg }} onMouseMove={(e) => edgeHover(e.clientY)}>
       <div className="epub-page" style={{ left: margin, right: margin }}>
-        <iframe ref={frame} key={chapter + p.layout} className="epub-frame" title={it.title} sandbox="allow-same-origin"
-          src={host.epub!.chapterUrl(spine[chapter])} onLoad={onLoad} />
+        <div ref={pageEl} className="wk-box" tabIndex={0} role="document" aria-label={it.title} />
         <svg className="ink-layer" aria-hidden="true">
           <InkDefs />
           {placed.map(({ a, s, x, y, em: k }) => (
@@ -791,7 +808,7 @@ export default function EpubReader() {
         <span className="rd-gap rd-wide" />
         <button className={'ibtn' + (inkMode ? ' on' : '')} onClick={() => setInkMode(!inkMode)} aria-pressed={inkMode} aria-label="Handwriting" title="Pen, pencil and highlighter (p)"><IconHandwriting /></button>
         <button className={'ibtn' + (bookmarkHere ? ' on' : '')} onClick={toggleBookmark} aria-pressed={!!bookmarkHere} aria-label="Bookmark this page" title="Bookmark (b)"><IconBookmark on={!!bookmarkHere} /></button>
-        <button className={'ibtn rd-wide' + (speaking ? ' on' : '')} onClick={() => readAloud()} aria-pressed={speaking} aria-label={speaking ? 'Stop reading aloud' : 'Read aloud'} title={speaking ? 'Stop reading' : 'Read aloud'}>{speaking ? <IconStop /> : <IconSpeaker />}</button>
+        {voices && <button className={'ibtn rd-wide' + (speaking ? ' on' : '')} onClick={() => readAloud()} aria-pressed={speaking} aria-label={speaking ? 'Stop reading aloud' : 'Read aloud'} title={speaking ? 'Stop reading' : 'Read aloud'}>{speaking ? <IconStop /> : <IconSpeaker />}</button>}
         <button className={'ibtn' + (panel === 'display' ? ' on' : '')} onClick={() => setPanel(panel === 'display' ? null : 'display')} aria-label="Text and display" title="Text and display"><IconSettings /></button>
       </div>
 
@@ -879,14 +896,14 @@ export default function EpubReader() {
       {sel && (
         <SelectionBar x={sel.x} y={sel.y} y2={sel.y2} quote={sel.quote} labels={labels} onHighlight={(c) => addHighlight(c)} onClose={() => setSel(null)}
           onNote={async () => { const s = sel; const a = await addHighlight('yellow'); if (a) setEdit({ ann: a, x: s.x, y: s.y2 ?? s.y + 20 }) }}
-          onDefine={host.define ? setDefine : undefined} onCite={() => navigator.clipboard?.writeText(cite(it, sel.quote, chapterName(chapter)))} onSearch={search}
-          onRead={() => readAloud(sel.quote.trim().slice(0, 40))} />
+          onDefine={host.define ? setDefine : undefined} onCite={() => void copyText(cite(it, sel.quote, chapterName(chapter)))} onSearch={search}
+          onRead={voices ? () => readAloud(sel.quote.trim().slice(0, 40)) : undefined} />
       )}
 
       {edit && (
         <HighlightEditor ann={edit.ann} x={edit.x} y={edit.y} labels={labels} onDone={() => setEdit(null)} onRemove={() => deleteAnn(edit.ann)}
           onColor={(c) => { A.update(edit.ann, { color: c }); setEdit({ ...edit, ann: { ...edit.ann, color: c } }) }} onNote={(note) => A.update(edit.ann, { note })}
-          onCite={() => navigator.clipboard?.writeText(cite(it, edit.ann.quote, chapterName(edit.ann.chapter)))} />
+          onCite={() => void copyText(cite(it, edit.ann.quote, chapterName(edit.ann.chapter)))} />
       )}
 
       {foot && (

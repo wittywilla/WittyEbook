@@ -1,0 +1,163 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 WittyWilla and contributors
+
+//! The module's routes (`api.json`). The host's own four (info, page, chapter, search: `x-witty-auth:
+//! host`) open a book for a reader; the person's (notes, settings, definitions) are called by the
+//! reader's view with `witty.call`, as the person looking at it.
+
+use crate::books::Books;
+use crate::define::{self, Cache, Dictionary, Online};
+use crate::host::{ClientHost, Hosting};
+use crate::model::{Fail, Who};
+use crate::state::State;
+use crate::{notes, prefs, reader};
+use bytes::Bytes;
+use serde_json::Value;
+use std::sync::Arc;
+use witty::{
+    Cx,
+    web::{IntoResponse, Path, Query, Response, Router, StatusCode, get, header, put},
+};
+
+/// Every route, as `api.json` names them: the method, the path and the operation.
+#[cfg(test)]
+pub const ROUTES: &[(&str, &str, &str)] = &[
+    ("GET", "/reader/{item}/info", "readerInfo"),
+    ("GET", "/reader/{item}/pages/{n}", "readerPage"),
+    ("GET", "/reader/{item}/chapter", "readerChapter"),
+    ("GET", "/reader/{item}/search", "readerSearch"),
+    ("GET", "/reader/{item}/annotations", "listAnnotations"),
+    ("POST", "/reader/{item}/annotations", "addAnnotation"),
+    ("PUT", "/reader/{item}/annotations/{id}", "updateAnnotation"),
+    ("DELETE", "/reader/{item}/annotations/{id}", "deleteAnnotation"),
+    ("GET", "/reader/settings", "getReaderSettings"),
+    ("PUT", "/reader/settings", "putReaderSettings"),
+    ("GET", "/reader/define", "defineWord"),
+];
+
+/// What the routes share.
+pub struct App {
+    /// The data folder and its database.
+    pub state: State,
+    /// The books that are open.
+    pub books: Books,
+    /// What the dictionary said lately.
+    pub words: Cache,
+}
+
+impl App {
+    /// An app over the module's data folder.
+    pub fn new(state: State) -> Self {
+        Self { state, books: Books::default(), words: Cache::default() }
+    }
+}
+
+/// Who is asking, from what the host said with the call.
+pub fn who(cx: &Cx) -> Result<Who, Fail> {
+    cx.person().map(|p| Who { id: p.id }).ok_or_else(|| Fail::new(401, "EBOOK401", "sign in first"))
+}
+
+/// The server, as the module and as the person who asked.
+pub fn host(cx: &Cx) -> ClientHost {
+    ClientHost { module: cx.host_as_module().clone(), person: cx.host().clone() }
+}
+
+/// An answer in JSON that nobody keeps.
+fn reply(status: u16, v: &Value) -> Response {
+    let body = serde_json::to_vec(v).unwrap_or_default();
+    let status = StatusCode::from_u16(status).unwrap_or(StatusCode::OK);
+    (status, [(header::CONTENT_TYPE, "application/json"), (header::CACHE_CONTROL, "no-store")], body).into_response()
+}
+
+/// A chapter, as the host passes it on to the reader's view.
+fn html(body: String) -> Response {
+    let h = [
+        (header::CONTENT_TYPE, "text/html; charset=utf-8"),
+        (header::CACHE_CONTROL, "no-store"),
+        (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
+    ];
+    (StatusCode::OK, h, body).into_response()
+}
+
+/// The first value of a query's parameter.
+fn first<'a>(q: &'a [(String, String)], name: &str) -> &'a str {
+    q.iter().find(|(k, _)| k == name).map_or("", |(_, v)| v.as_str())
+}
+
+type AppState = witty::web::State<Arc<App>>;
+type Params = Query<Vec<(String, String)>>;
+
+async fn reader_info(witty::web::State(app): AppState, cx: Cx, Path(item): Path<String>) -> Result<Response, Fail> {
+    Ok(reply(200, &reader::info(&app.books, &host(&cx), &item).await?))
+}
+
+async fn reader_page(cx: Cx, Path((item, _n)): Path<(String, String)>) -> Result<Response, Fail> {
+    Ok(reply(200, &reader::page(&host(&cx), &item).await?))
+}
+
+async fn reader_chapter(witty::web::State(app): AppState, cx: Cx, Path(item): Path<String>, Query(q): Params) -> Result<Response, Fail> {
+    Ok(html(reader::chapter(&app.books, &host(&cx), &item, first(&q, "path")).await?))
+}
+
+async fn reader_search(witty::web::State(app): AppState, cx: Cx, Path(item): Path<String>, Query(q): Params) -> Result<Response, Fail> {
+    Ok(reply(200, &reader::search(&app.books, &host(&cx), &item, first(&q, "q")).await?))
+}
+
+async fn list_annotations(witty::web::State(app): AppState, cx: Cx, Path(item): Path<String>) -> Result<Response, Fail> {
+    let who = who(&cx)?;
+    Ok(reply(200, &notes::list(&host(&cx), &app.state.db()?, &who, &item).await?))
+}
+
+async fn add_annotation(witty::web::State(app): AppState, cx: Cx, Path(item): Path<String>, body: Bytes) -> Result<Response, Fail> {
+    let who = who(&cx)?;
+    Ok(reply(201, &notes::add(&host(&cx), &app.state.db()?, &who, &item, &body).await?))
+}
+
+async fn update_annotation(
+    witty::web::State(app): AppState,
+    cx: Cx,
+    Path((item, id)): Path<(String, String)>,
+    body: Bytes,
+) -> Result<Response, Fail> {
+    let who = who(&cx)?;
+    Ok(reply(200, &notes::update(&host(&cx), &app.state.db()?, &who, &item, &id, &body).await?))
+}
+
+async fn delete_annotation(witty::web::State(app): AppState, cx: Cx, Path((item, id)): Path<(String, String)>) -> Result<Response, Fail> {
+    let who = who(&cx)?;
+    Ok(reply(200, &notes::remove(&host(&cx), &app.state.db()?, &who, &item, &id).await?))
+}
+
+async fn get_reader_settings(witty::web::State(app): AppState, cx: Cx) -> Result<Response, Fail> {
+    let who = who(&cx)?;
+    Ok(reply(200, &prefs::get(&host(&cx), &app.state.db()?, &who).await?))
+}
+
+async fn put_reader_settings(witty::web::State(app): AppState, cx: Cx, body: Bytes) -> Result<Response, Fail> {
+    let who = who(&cx)?;
+    Ok(reply(200, &prefs::put(&host(&cx), &app.state.db()?, &who, &body).await?))
+}
+
+/// GET /reader/define?word=
+pub async fn do_define<H: Hosting, D: Dictionary>(host: &H, dict: &D, words: &Cache, word: &str) -> Result<Value, Fail> {
+    define::define(dict, words, define::dictionary_on(host).await, word).await
+}
+
+async fn define_word(witty::web::State(app): AppState, cx: Cx, Query(q): Params) -> Result<Response, Fail> {
+    who(&cx)?;
+    Ok(reply(200, &do_define(&host(&cx), &Online, &app.words, first(&q, "word")).await?))
+}
+
+/// The routes, over the module's state.
+pub fn router(app: Arc<App>) -> Router {
+    Router::new()
+        .route("/reader/{item}/info", get(reader_info))
+        .route("/reader/{item}/pages/{n}", get(reader_page))
+        .route("/reader/{item}/chapter", get(reader_chapter))
+        .route("/reader/{item}/search", get(reader_search))
+        .route("/reader/{item}/annotations", get(list_annotations).post(add_annotation))
+        .route("/reader/{item}/annotations/{id}", put(update_annotation).delete(delete_annotation))
+        .route("/reader/settings", get(get_reader_settings).put(put_reader_settings))
+        .route("/reader/define", get(define_word))
+        .with_state(app)
+}
