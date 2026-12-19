@@ -18,11 +18,11 @@ const KEPT: usize = 3;
 
 /// What kept books may weigh together, in bytes (a book that is converted weighs about twice its
 /// file, an EPUB reads from the server as it goes).
-const WEIGHT: usize = 48 << 20;
+const WEIGHT: usize = 32 << 20;
 
 /// The largest converted book that is opened: it is read whole and unpacked, and the process has
 /// little room.
-pub const MOST_CONVERTED: u64 = 32 << 20;
+pub const MOST_CONVERTED: u64 = 24 << 20;
 
 /// What a kept book weighs at least, in bytes.
 const EPUB_WEIGHT: usize = 1 << 20;

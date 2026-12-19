@@ -17,8 +17,8 @@ The routes are in `api.json`: four host-only (`readerInfo`, `readerPage` (409 WM
 
 ## How it behaves
 
-- The book is read with `readItemFile` and a `Range` header, at most 4 MiB a call; the scan uses `readScanFile`, at most 1 MiB a call. Nothing reads a whole file unless the format must be converted (MOBI family, Word, OpenDocument and so on), and a converted book above 32 MiB is refused (422).
-- Open books are kept in a small cache (three at most, 48 MiB of weight; key: item id, size and modified time). At most two books are counted, searched or described at once. The process has 192 MB and half a CPU, starts on demand and stops after two idle minutes.
+- The book is read with `readItemFile` and a `Range` header, at most 4 MiB a call; the scan uses `readScanFile`, at most 1 MiB a call. Nothing reads a whole file unless the format must be converted (MOBI family, Word, OpenDocument and so on), and a converted book above 24 MiB is refused (422).
+- Open books are kept in a small cache (three at most, 32 MiB of weight; key: item id, size and modified time). At most two books are counted, searched or described at once. The process has 120 MB and half a CPU, starts on demand and stops after two idle minutes.
 - The study tools' choices (pen, handwriting, colour meanings) are WittyInk's `reader.ink` feature: `GET /reader/settings` merges them in with `witty_ink::fetch`, `PUT` sends them on with `witty_ink::store` (a refused value is the reader's own 400 and nothing of that save is kept), and without WittyInk (`uses` is optional) they are the kit's defaults and are not kept here. `getReaderSettings` answers `define: true` while the administrator has the dictionary on.
 - Notes: 20,000 a person and book, 256 KB of ink each. Reader settings: the ten rows go to the server's person settings, the rest of what the reader keeps to the module's own database, at most 16 KB. `user.deleted` removes both.
 - Definitions: `api.dictionaryapi.dev` only (the module's optional network permission), one word, cached, off when the administrator switches the dictionary off (404 WM4017).
