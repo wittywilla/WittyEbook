@@ -94,6 +94,23 @@
           }
         ],
         "responses": {
+          "200": {
+            "description": "A page picture. Never sent for a book of text, which has none (409); the answer is what a reader of page pictures has.",
+            "content": {
+              "image/png": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/jpeg": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
           "404": {
             "description": "No such item, or not a book this reader reads (code WM4019).",
             "content": {
