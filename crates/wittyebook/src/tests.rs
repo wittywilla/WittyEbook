@@ -441,8 +441,8 @@ async fn notes_are_checked() {
     host.add("5", "book", "tale.epub", "T", epub("Tale", None));
     let me = who(1);
     let add = |v: Value| {
-        let (host, db) = (host.clone(), &db);
-        async move { notes::add(&host, db, &me, "5", v.to_string().as_bytes()).await }
+        let (host, db, me) = (host.clone(), &db, &me);
+        async move { notes::add(&host, db, me, "5", v.to_string().as_bytes()).await }
     };
     assert_eq!(code(&add(json!({"kind": "note"})).await), (400, "EBOOK400"));
     assert_eq!(code(&add(json!({"kind": "highlight", "color": "purple"})).await).0, 400);
