@@ -105,12 +105,12 @@ async fn reader_search(witty::web::State(app): AppState, cx: Cx, Path(item): Pat
 
 async fn list_annotations(witty::web::State(app): AppState, cx: Cx, Path(item): Path<String>) -> Result<Response, Fail> {
     let who = who(&cx)?;
-    Ok(reply(200, &notes::list(&host(&cx), &app.state.db()?, &who, &item).await?))
+    Ok(reply(200, &notes::list(&host(&cx), &*app.state.db()?, &who, &item).await?))
 }
 
 async fn add_annotation(witty::web::State(app): AppState, cx: Cx, Path(item): Path<String>, body: Bytes) -> Result<Response, Fail> {
     let who = who(&cx)?;
-    Ok(reply(201, &notes::add(&host(&cx), &app.state.db()?, &who, &item, &body).await?))
+    Ok(reply(201, &notes::add(&host(&cx), &*app.state.db()?, &who, &item, &body).await?))
 }
 
 async fn update_annotation(
@@ -120,22 +120,22 @@ async fn update_annotation(
     body: Bytes,
 ) -> Result<Response, Fail> {
     let who = who(&cx)?;
-    Ok(reply(200, &notes::update(&host(&cx), &app.state.db()?, &who, &item, &id, &body).await?))
+    Ok(reply(200, &notes::update(&host(&cx), &*app.state.db()?, &who, &item, &id, &body).await?))
 }
 
 async fn delete_annotation(witty::web::State(app): AppState, cx: Cx, Path((item, id)): Path<(String, String)>) -> Result<Response, Fail> {
     let who = who(&cx)?;
-    Ok(reply(200, &notes::remove(&host(&cx), &app.state.db()?, &who, &item, &id).await?))
+    Ok(reply(200, &notes::remove(&host(&cx), &*app.state.db()?, &who, &item, &id).await?))
 }
 
 async fn get_reader_settings(witty::web::State(app): AppState, cx: Cx) -> Result<Response, Fail> {
     let who = who(&cx)?;
-    Ok(reply(200, &prefs::get(&host(&cx), &app.state.db()?, &who).await?))
+    Ok(reply(200, &prefs::get(&host(&cx), &*app.state.db()?, &who).await?))
 }
 
 async fn put_reader_settings(witty::web::State(app): AppState, cx: Cx, body: Bytes) -> Result<Response, Fail> {
     let who = who(&cx)?;
-    Ok(reply(200, &prefs::put(&host(&cx), &app.state.db()?, &who, &body).await?))
+    Ok(reply(200, &prefs::put(&host(&cx), &*app.state.db()?, &who, &body).await?))
 }
 
 /// GET /reader/define?word=
