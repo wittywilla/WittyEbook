@@ -198,9 +198,34 @@ struct Answers {
     styles: HashMap<String, Option<String>>,
 }
 
-/// The markup up to where elements that nest have gone `MAX_DEPTH` deep, and the environment's answers to
-/// what is in it, in the order the markup has them.
-fn ask(markup: &str, env: &mut dyn Env) -> (usize, Answers) {
+/// The longest stretch of text left whole: past it a break (an empty comment, which the cleaner drops) is put in. The
+/// serialiser looks ahead to the next `<` or `>` for every `&` or non-breaking space it escapes, so one long text
+/// without them takes time as the square of its length.
+const TEXT_CHUNK: usize = 4096;
+
+/// The longest value kept for an attribute that is not looked up (the serialiser has the same cost on values).
+const MAX_ATTR_VALUE: usize = 4096;
+
+/// Where in `t` (a text starting at `start` in `s`) breaks go: every `TEXT_CHUNK` bytes or a little more, never
+/// inside a character or a character reference (`s` has only whole ones, each starting at an `&`).
+fn text_breaks(s: &str, start: usize, t: &str, breaks: &mut Vec<usize>) {
+    let b = s.as_bytes();
+    let end = start + t.len();
+    let mut p = start + TEXT_CHUNK;
+    while p < end {
+        let open = |i: usize| b[i - 1].is_ascii_alphanumeric() || b[i - 1] == b'#' || b[i - 1] == b'&';
+        if s.is_char_boundary(p) && (b[p] == b'&' || !open(p)) {
+            breaks.push(p);
+            p += TEXT_CHUNK;
+        } else {
+            p += 1;
+        }
+    }
+}
+
+/// The markup up to where elements that nest have gone `MAX_DEPTH` deep, the environment's answers to
+/// what is in it, in the order the markup has them, and where long texts are to be broken.
+fn ask(markup: &str, env: &mut dyn Env) -> (usize, Answers, Vec<usize>) {
     let rich = env.rich();
     let anchors = env.anchors();
     let mut ans = Answers::default();
@@ -208,6 +233,7 @@ fn ask(markup: &str, env: &mut dyn Env) -> (usize, Answers) {
     let mut depth = 0usize;
     let mut open: Vec<String> = Vec::new();
     let mut cut = markup.len();
+    let mut breaks = Vec::new();
     loop {
         let before = lx.position();
         let Some(tok) = lx.next() else { break };
@@ -243,6 +269,11 @@ fn ask(markup: &str, env: &mut dyn Env) -> (usize, Answers) {
                 }
                 remember(&lname, &attrs, env, &mut ans, rich, anchors);
             }
+            Tok::Text(t) => {
+                if t.len() > TEXT_CHUNK {
+                    text_breaks(markup, lx.position() - t.len(), t, &mut breaks);
+                }
+            }
             Tok::End { name } => {
                 let lname = name.to_ascii_lowercase();
                 if let Some(k) = open.iter().rposition(|n| *n == lname) {
@@ -253,7 +284,7 @@ fn ask(markup: &str, env: &mut dyn Env) -> (usize, Answers) {
             _ => {}
         }
     }
-    (cut, ans)
+    (cut, ans, breaks)
 }
 
 /// Asks the environment about one element's values.
@@ -308,11 +339,20 @@ pub(crate) fn sanitize(markup: &str, env: &mut dyn Env, max_out: usize) -> Strin
         n -= 1;
     }
     let markup = &markup[..n];
-    let (cut, ans) = ask(markup, env);
-    let mut n = cut.min(markup.len());
-    while !markup.is_char_boundary(n) {
+    let tamed = tame_ampersands(markup);
+    let (cut, ans, breaks) = ask(&tamed, env);
+    let mut n = cut.min(tamed.len());
+    while !tamed.is_char_boundary(n) {
         n -= 1;
     }
+    let mut broken = String::with_capacity(n + breaks.len() * 7);
+    let mut from = 0;
+    for &at in breaks.iter().take_while(|&&at| at < n) {
+        broken.push_str(&tamed[from..at]);
+        broken.push_str("<!---->");
+        from = at;
+    }
+    broken.push_str(&tamed[from..n]);
     let (rich, anchors) = (env.rich(), env.anchors());
     let ans = std::sync::Arc::new(ans);
     let mut b = ammonia::Builder::empty();
@@ -338,7 +378,7 @@ pub(crate) fn sanitize(markup: &str, env: &mut dyn Env, max_out: usize) -> Strin
     b.strip_comments(true);
     let filter_ans = ans.clone();
     b.attribute_filter(move |tag, attr, value| allow(&filter_ans, anchors, rich, tag, attr, value));
-    let cleaned = b.clean(&tame_ampersands(&markup[..n])).to_string();
+    let cleaned = b.clean(&broken).to_string();
     finish_tags(&cleaned, &ans)
 }
 
@@ -349,7 +389,7 @@ fn allow<'u>(filter_ans: &Answers, anchors: bool, rich: bool, tag: &str, attr: &
         ("a", "href") => {
             let low = v.to_ascii_lowercase();
             if low.starts_with("http://") || low.starts_with("https://") || low.starts_with("mailto:") {
-                Some(Cow::Owned(v.to_owned()))
+                (v.len() <= MAX_ATTR_VALUE).then(|| Cow::Owned(v.to_owned()))
             } else if anchors && value.starts_with('#') && value.len() < 200 {
                 Some(Cow::Owned(value.to_owned()))
             } else if rich {
@@ -375,7 +415,7 @@ fn allow<'u>(filter_ans: &Answers, anchors: bool, rich: bool, tag: &str, attr: &
             matches!(d.as_str(), "ltr" | "rtl" | "auto").then(|| Cow::Owned(d))
         }
         (_, "style") => filter_ans.styles.get(value).cloned().flatten().map(Cow::Owned),
-        _ => Some(Cow::Owned(value.to_owned())),
+        _ => (value.len() <= MAX_ATTR_VALUE).then(|| Cow::Owned(value.to_owned())),
     }
 }
 
