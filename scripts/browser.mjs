@@ -34,6 +34,8 @@ const chrome = [
   'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
   '/usr/bin/google-chrome',
   '/usr/bin/chromium',
+  '/usr/bin/chromium-browser',
+  '/usr/bin/google-chrome-stable',
 ].find((f) => f && existsSync(f))
 assert(chrome, 'Chrome is missing. Set CHROME to its program.')
 
