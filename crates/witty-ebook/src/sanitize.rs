@@ -338,7 +338,7 @@ pub(crate) fn sanitize(markup: &str, env: &mut dyn Env, max_out: usize) -> Strin
     b.strip_comments(true);
     let filter_ans = ans.clone();
     b.attribute_filter(move |tag, attr, value| allow(&filter_ans, anchors, rich, tag, attr, value));
-    let cleaned = b.clean(&markup[..n]).to_string();
+    let cleaned = b.clean(&tame_ampersands(&markup[..n])).to_string();
     finish_tags(&cleaned, &ans)
 }
 
@@ -453,4 +453,30 @@ fn strip_attr(tag: &str, prefix: &str) -> String {
         }
         None => tag.to_owned(),
     }
+}
+
+/// The markup with every `&` that does not begin a whole character reference (a name or number of at most 32 characters, then
+/// `;`) written as `&amp;`. The tokenizer then never has to look ahead through a long run of half-written references, so
+/// time stays linear in the input; a reference without its `;` shows as the text it is.
+fn tame_ampersands(s: &str) -> Cow<'_, str> {
+    let b = s.as_bytes();
+    let whole = |at: usize| {
+        let rest = &b[at + 1..b.len().min(at + 34)];
+        let n = rest.iter().take_while(|c| c.is_ascii_alphanumeric() || **c == b'#').count();
+        n > 0 && rest.get(n) == Some(&b';')
+    };
+    if !(0..b.len()).any(|i| b[i] == b'&' && !whole(i)) {
+        return Cow::Borrowed(s);
+    }
+    let mut out = String::with_capacity(s.len() + 16);
+    let mut from = 0;
+    for i in 0..b.len() {
+        if b[i] == b'&' && !whole(i) {
+            out.push_str(&s[from..i]);
+            out.push_str("&amp;");
+            from = i + 1;
+        }
+    }
+    out.push_str(&s[from..]);
+    Cow::Owned(out)
 }

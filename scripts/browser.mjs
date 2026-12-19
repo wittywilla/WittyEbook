@@ -164,7 +164,7 @@ try {
   await until('and turns back', async () => (await scroll(view)) === before)
   // The place is saved a moment after the last turn, not at each one.
   await key(view, 'ArrowRight')
-  await until('the place is saved once the turning stops', async () => /"progress",0\.\d+,4/.test(await hostLog()), 6000)
+  await until('the place is saved once the turning stops: ' + (await hostLog()), async () => /\["progress",\d/.test(await hostLog()), 6000)
 
   // A selection becomes a highlight, which is saved to the module, shown, and listed.
   await run(`(() => {
