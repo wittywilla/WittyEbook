@@ -18,6 +18,7 @@ use std::time::Duration;
 pub const DICTIONARY: &str = "https://api.dictionaryapi.dev/api/v2/entries/en/";
 
 /// The host the module asks, which `network` permits.
+#[cfg(test)]
 pub const HOST: &str = "api.dictionaryapi.dev";
 
 /// A word is at most this many characters.
