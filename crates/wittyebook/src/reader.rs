@@ -63,20 +63,36 @@ pub async fn page<H: Hosting>(host: &H, id: &str) -> Result<Value, Fail> {
     Err(Fail::not_for_books())
 }
 
-/// GET /reader/{item}/chapter?path=: a chapter's HTML, made safe.
-pub async fn chapter<H: Hosting>(books: &Books, host: &H, id: &str, path: &str) -> Result<String, Fail> {
+/// What `readerChapter?path=` answers: a chapter's HTML, or a picture or font of the book by its path (a chapter names
+/// them `wkres:<path>`, so nothing is put inline and nothing is left out of a chapter for its size).
+#[derive(Debug)]
+pub enum Document {
+    Html(String),
+    Resource(&'static str, Vec<u8>),
+}
+
+/// GET /reader/{item}/chapter?path=: a chapter, or else a resource of the book.
+pub async fn document<H: Hosting>(books: &Books, host: &H, id: &str, path: &str) -> Result<Document, Fail> {
     if path.is_empty() || path.len() > 4096 {
         return Err(Fail::bad("path is missing"));
     }
     let it = book_item(host, id).await?;
     let book = books.get(host, &it).await?;
     let path = path.to_owned();
-    // Reads from the server as it goes: on a thread that may wait.
-    let html = tokio::task::spawn_blocking(move || book.chapter(&path)).await.map_err(Fail::failed)?.map_err(|e| Fail::of_book(&e))?;
-    if html.len() > MOST_CHAPTER {
-        return Err(Fail::new(422, "locked", "this chapter is too large to show"));
+    let found = tokio::task::spawn_blocking(move || match book.chapter(&path) {
+        Ok(h) => Ok(Document::Html(h)),
+        Err(witty_ebook::Error::NotFound) => book.resource(&path).map(|(m, d)| Document::Resource(m, d)),
+        Err(e) => Err(e),
+    })
+    .await
+    .map_err(Fail::failed)?
+    .map_err(|e| Fail::of_book(&e))?;
+    if let Document::Html(h) = &found {
+        if h.len() > MOST_CHAPTER {
+            return Err(Fail::new(422, "locked", "this chapter is too large to show"));
+        }
     }
-    Ok(html)
+    Ok(found)
 }
 
 /// GET /reader/{item}/search?q=: `{hits}`, at most [`MOST_HITS`].

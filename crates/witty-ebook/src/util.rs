@@ -164,3 +164,17 @@ pub(crate) fn book_image_type(b: &[u8]) -> Option<&'static str> {
     }
     None
 }
+
+/// A path of a book with what a `url()` or an attribute can't carry written as `%XX` (everything but letters,
+/// digits and `-._~/`).
+pub(crate) fn percent_encode_path(p: &str) -> String {
+    let mut o = String::with_capacity(p.len());
+    for &c in p.as_bytes() {
+        if c.is_ascii_alphanumeric() || matches!(c, b'-' | b'.' | b'_' | b'~' | b'/') {
+            o.push(c as char);
+        } else {
+            o.push_str(&format!("%{c:02X}"));
+        }
+    }
+    o
+}

@@ -9,7 +9,7 @@ import { adaptHost, HostContext } from '@wittywilla/wittyink'
 import '@wittywilla/wittyink/kit.css'
 import { connect } from '../witty.js'
 import { readerHost } from './witty-reader.js'
-import EpubReader, { migrate } from './EpubReader'
+import EpubReader from './EpubReader'
 
 const root = createRoot(document.getElementById('root')!)
 
@@ -22,7 +22,6 @@ try {
   witty.on('theme.changed', (t: { mode?: string }) => { if (t?.mode) document.documentElement.dataset.mode = t.mode })
   const host = await adaptHost(witty, await readerHost(witty))
   if (!host.epub) throw new Error('This book has no chapters to read.')
-  migrate(host)
   root.render(<HostContext.Provider value={host}><EpubReader /></HostContext.Provider>)
 } catch (e) {
   say((e as Error)?.message || 'This book could not be opened.')

@@ -381,7 +381,7 @@ pub(super) struct DataImages<'a> {
 }
 
 impl Env for DataImages<'_> {
-    fn image(&mut self, src: &str, _: usize) -> Option<String> {
+    fn image(&mut self, src: &str) -> Option<String> {
         if !src.starts_with("data:image/") {
             return None;
         }

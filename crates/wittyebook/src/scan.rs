@@ -13,8 +13,7 @@ use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use witty::module::{Describe, Described, Identified, Identify};
 
-/// The largest cover that is set: the server takes pictures up to 2 MB.
-pub const MOST_COVER: usize = 2_000_000;
+pub use crate::cover::MOST_COVER;
 
 /// The most a description is kept to, in characters.
 const MOST_DESCRIPTION: usize = 2000;
@@ -87,11 +86,10 @@ pub async fn cover<H: Hosting>(books: &Books, host: &H, id: &str) -> Result<Cove
         return Ok(Cover::HasPoster);
     }
     let book = books.get(host, &it).await?;
-    let Some(c) = books.work(move || book.cover(MOST_COVER)).await? else { return Ok(Cover::None) };
-    if !matches!(c.mime, "image/png" | "image/jpeg" | "image/webp") || c.data.len() > MOST_COVER {
-        return Ok(Cover::None);
-    }
-    Ok(match host.put_poster(id, c.mime, c.data).await? {
+    // Any size the book holds is read; one the server doesn't take as it is is drawn again to fit.
+    let fitted = books.work(move || book.cover(witty_ebook::limits::MAX_RESOURCE).and_then(|c| crate::cover::fit(c.mime, c.data))).await?;
+    let Some((mime, data)) = fitted else { return Ok(Cover::None) };
+    Ok(match host.put_poster(id, mime, data).await? {
         Put::Done => Cover::Set,
         Put::Kept => Cover::Kept,
         Put::Refused => Cover::Refused,

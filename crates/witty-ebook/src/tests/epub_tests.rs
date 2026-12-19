@@ -39,17 +39,23 @@ fn a_chapter_keeps_the_publishers_look_and_loses_what_runs() {
         // A link to another document is the archive path of its target, as the spine has it.
         "href=\"OEBPS/text/two%20b.xhtml#n1\"",
         "style=\"color:blue;\"",
-        "<img src=\"data:image/png;base64,",
+        "<img src=\"wkres:OEBPS/pic.png\"",
         "alt=\"a pic\"",
         "<style>",
         ".own{color:red;}",
         ":host{margin:0;}",
-        ".lead{background:url(data:image/png;base64,",
-        "@font-face{font-family:Made;src:url(data:font/ttf;base64,",
+        ".lead{background:url(wkres:OEBPS/pic.png)",
+        "@font-face{font-family:Made;src:url(wkres:OEBPS/font.ttf)",
     ] {
         assert!(html.contains(want), "no {want} in {html}");
     }
     assert!(!html.contains("Evil"), "a font from outside stays out: {html}");
+    assert!(!html.contains("data:"), "nothing of the book is put inline: {html}");
+    // The pictures and the font are asked for by their paths, one by one.
+    assert_eq!(book.resource("OEBPS/pic.png").unwrap(), ("image/png", png()));
+    assert_eq!(book.resource("OEBPS/font.ttf").unwrap().0, "font/ttf");
+    assert_eq!(book.resource("OEBPS/text/one.xhtml").unwrap_err(), Error::NotFound, "a document is no resource");
+    assert_eq!(book.resource("OEBPS/missing.png").unwrap_err(), Error::NotFound);
     // A footnote in another chapter is read the same way, by its path.
     let two = book.chapter("OEBPS/text/two%20b.xhtml").unwrap();
     assert!(two.contains("id=\"n1\"") && two.contains("epub:type=\"footnote\"") && two.contains("A made-up note."), "{two}");
@@ -76,7 +82,7 @@ fn css_that_reaches_out_is_cleaned() {
 }
 
 #[test]
-fn a_chapter_over_budget_drops_pictures_not_text() {
+fn a_chapter_with_many_large_pictures_loses_nothing() {
     let mut big = png();
     big.resize(3 << 20, 0);
     let files: Vec<(String, Vec<u8>)> = (0..4).map(|i| (format!("p{i}.png"), big.clone())).collect();
@@ -93,10 +99,13 @@ fn a_chapter_over_budget_drops_pictures_not_text() {
     }
     let book = Book::open_bytes(zip_of(&entries, false), Format::Epub).unwrap();
     let html = book.chapter("c.xhtml").unwrap();
-    assert!(html.len() <= MAX_CHAPTER_OUTPUT, "{} bytes", html.len());
+    assert!(html.len() < 4096, "only the markup counts: {} bytes", html.len());
     assert!(html.contains("First words.") && html.contains("Last words."));
-    let pics = html.matches("<img ").count();
-    assert!((1..4).contains(&pics), "{pics} pictures");
+    assert_eq!(html.matches("<img ").count(), 4, "{html}");
+    for i in 0..4 {
+        assert!(html.contains(&format!("src=\"wkres:p{i}.png\"")), "{html}");
+        assert_eq!(book.resource(&format!("p{i}.png")).unwrap().1.len(), 3 << 20, "a 3 MB picture is answered whole");
+    }
 }
 
 #[test]

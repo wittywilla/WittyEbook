@@ -46,6 +46,11 @@ impl<'a> Lexer<'a> {
         Lexer { s, pos: 0, xml, closers: Vec::new() }
     }
 
+    /// Where the next token starts.
+    pub fn position(&self) -> usize {
+        self.pos
+    }
+
     fn name_start(&self, b: u8) -> bool {
         b.is_ascii_alphabetic() || (self.xml && (b == b'_' || b == b':' || b >= 0x80))
     }

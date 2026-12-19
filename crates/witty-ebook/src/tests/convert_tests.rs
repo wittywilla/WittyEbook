@@ -107,10 +107,12 @@ fn html_book() {
     assert_eq!(b.images.len(), 1);
     assert_eq!(b.images[0].mime, "image/png");
     assert!(all_text(&b).contains("src=\"images/00001.png\""), "{}", all_text(&b));
-    // Asked for, the picture is inline.
+    // Asked for, the picture is named by its path, and answered by it.
     let book = Book::open_bytes(page.into_bytes(), Format::Html).unwrap();
     let html = book.chapter("c0001.xhtml").unwrap();
-    assert!(html.contains("src=\"data:image/png;base64,"), "{html}");
+    assert!(html.contains("src=\"wkres:images/00001.png\""), "{html}");
+    assert_eq!(book.resource("images/00001.png").unwrap().0, "image/png");
+    assert!(book.resource("images/none.png").is_err());
 }
 
 #[test]

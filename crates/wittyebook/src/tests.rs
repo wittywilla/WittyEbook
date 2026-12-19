@@ -86,6 +86,45 @@ fn png() -> Vec<u8> {
 
 /// An EPUB 2 of two chapters with a table of contents, a picture and a cover, with `title` as its
 /// title.
+/// A made-up picture of each kind, drawn here.
+fn some_gif() -> Vec<u8> {
+    let mut out = Vec::new();
+    image::DynamicImage::ImageRgb8(image::RgbImage::from_pixel(8, 8, image::Rgb([200, 30, 30])))
+        .write_to(&mut std::io::Cursor::new(&mut out), image::ImageFormat::Gif)
+        .unwrap();
+    out
+}
+
+fn some_bmp() -> Vec<u8> {
+    let mut out = Vec::new();
+    image::DynamicImage::ImageRgb8(image::RgbImage::from_pixel(8, 8, image::Rgb([30, 200, 30])))
+        .write_to(&mut std::io::Cursor::new(&mut out), image::ImageFormat::Bmp)
+        .unwrap();
+    out
+}
+
+fn some_svg() -> Vec<u8> {
+    br##"<svg xmlns="http://www.w3.org/2000/svg" width="60" height="90"><rect width="60" height="90" fill="#336699"/><circle cx="30" cy="45" r="20" fill="#ffcc00"/></svg>"##.to_vec()
+}
+
+/// Noise that a PNG can't make small: `side` by `side`, from a fixed seed.
+fn noise_png(side: u32) -> Vec<u8> {
+    let mut x = 0x2545_F491_4F6C_DD1Du64;
+    let img = image::RgbImage::from_fn(side, side, |_, _| {
+        x ^= x << 13;
+        x ^= x >> 7;
+        x ^= x << 17;
+        image::Rgb([x as u8, (x >> 8) as u8, (x >> 16) as u8])
+    });
+    let mut out = Vec::new();
+    image::DynamicImage::ImageRgb8(img).write_to(&mut std::io::Cursor::new(&mut out), image::ImageFormat::Png).unwrap();
+    out
+}
+
+fn epub_with_cover(title: &str, cover: Vec<u8>) -> Vec<u8> {
+    epub(title, Some(&cover))
+}
+
 fn epub(title: &str, cover: Option<&[u8]>) -> Vec<u8> {
     let container = br#"<?xml version="1.0"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles></container>"#;
     let cover_item =
@@ -219,6 +258,13 @@ impl Hosting for Fake {
     }
 }
 
+async fn chapter_html(books: &Books, host: &Fake, id: &str, path: &str) -> Result<String, Fail> {
+    match reader::document(books, host, id, path).await? {
+        reader::Document::Html(h) => Ok(h),
+        reader::Document::Resource(..) => Err(Fail::bad("a resource")),
+    }
+}
+
 fn code(r: &Result<impl std::fmt::Debug, Fail>) -> (u16, &'static str) {
     let f = r.as_ref().unwrap_err();
     (f.status, f.code)
@@ -255,13 +301,13 @@ async fn chapters_are_safe_and_search_finds_words() {
     let host = Fake::default();
     host.add("5", "book", "tale.epub", "T", epub("Tale", None));
     let books = Books::default();
-    let html = reader::chapter(&books, &host, "5", "OEBPS/one.xhtml").await.unwrap();
+    let html = chapter_html(&books, &host, "5", "OEBPS/one.xhtml").await.unwrap();
     assert!(html.contains("lighthouse keeper"), "{html}");
     assert!(!html.contains("<script") && !html.contains("alert") && !html.contains("onload"), "{html}");
     // A link to another chapter is its path in the book, with the part after the #.
     assert!(html.contains("OEBPS/two.xhtml#n1"), "{html}");
-    assert_eq!(code(&reader::chapter(&books, &host, "5", "OEBPS/none.xhtml").await), (404, "EBOOK404"));
-    assert_eq!(code(&reader::chapter(&books, &host, "5", "").await).0, 400);
+    assert_eq!(code(&chapter_html(&books, &host, "5", "OEBPS/none.xhtml").await), (404, "EBOOK404"));
+    assert_eq!(code(&chapter_html(&books, &host, "5", "").await).0, 400);
 
     let v = reader::search(&books, &host, "5", "lantern").await.unwrap();
     let hits = v["hits"].as_array().unwrap();
@@ -271,6 +317,20 @@ async fn chapters_are_safe_and_search_finds_words() {
     assert_eq!(hits[0]["quote"], "lantern");
     assert_eq!(reader::search(&books, &host, "5", "  ").await.unwrap()["hits"], json!([]));
     assert_eq!(reader::search(&books, &host, "5", "zebra").await.unwrap()["hits"], json!([]));
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn a_chapters_pictures_are_asked_for_by_path() {
+    let host = Fake::default();
+    host.add("5", "book", "tale.epub", "T", epub("Tale", Some(&png())));
+    let books = Books::default();
+    match reader::document(&books, &host, "5", "OEBPS/cover.png").await.unwrap() {
+        reader::Document::Resource(mime, bytes) => assert_eq!((mime, bytes), ("image/png", png())),
+        reader::Document::Html(_) => panic!("a picture is no chapter"),
+    }
+    // Chapters are still chapters, and what isn't in the book is not found.
+    assert!(matches!(reader::document(&books, &host, "5", "OEBPS/one.xhtml").await.unwrap(), reader::Document::Html(_)));
+    assert_eq!(code(&reader::document(&books, &host, "5", "OEBPS/nothing.png").await), (404, "EBOOK404"));
 }
 
 #[tokio::test(flavor = "current_thread")]
@@ -325,7 +385,7 @@ async fn every_format_the_crate_converts_is_read() {
         let v = reader::info(&books, &host, id).await.unwrap();
         let spine = v["spine"].as_array().unwrap();
         assert!(!spine.is_empty(), "book {id}");
-        let html = reader::chapter(&books, &host, id, spine[0].as_str().unwrap()).await.unwrap();
+        let html = chapter_html(&books, &host, id, spine[0].as_str().unwrap()).await.unwrap();
         assert!(html.contains("ords"), "book {id}: {html}");
     }
     assert!(books.count() <= 3, "only a few books are kept");
@@ -363,7 +423,7 @@ async fn a_book_is_read_in_ranges_and_not_whole() {
     host.add("5", "book", "big.epub", "Big", d);
     let books = Books::default();
     reader::info(&books, &host, "5").await.unwrap();
-    reader::chapter(&books, &host, "5", "c.xhtml").await.unwrap();
+    chapter_html(&books, &host, "5", "c.xhtml").await.unwrap();
     assert!(host.total_read() < size / 4, "read {} of {size}", host.total_read());
     assert!(host.reads().iter().all(|r| r.2 <= 4 << 20));
 }
@@ -376,11 +436,11 @@ async fn books_are_kept_and_read_again_when_they_change() {
     reader::info(&books, &host, "5").await.unwrap();
     let first = host.reads().len();
     reader::info(&books, &host, "5").await.unwrap();
-    reader::chapter(&books, &host, "5", "OEBPS/two.xhtml").await.unwrap();
+    chapter_html(&books, &host, "5", "OEBPS/two.xhtml").await.unwrap();
     // The second info reads nothing more; the chapter reads only its own entry.
     let after_chapter = host.reads().len();
     assert!(after_chapter > first);
-    reader::chapter(&books, &host, "5", "OEBPS/two.xhtml").await.unwrap();
+    chapter_html(&books, &host, "5", "OEBPS/two.xhtml").await.unwrap();
     // The server says the book changed: it is another book, opened afresh.
     host.0.lock().unwrap().items.get_mut("5").unwrap().0.updated = "2026-02-02T00:00:00Z".into();
     let before = host.reads().len();
@@ -396,13 +456,23 @@ async fn books_are_kept_and_read_again_when_they_change() {
 }
 
 #[tokio::test(flavor = "current_thread")]
-async fn a_converted_book_that_is_too_large_is_refused() {
+async fn a_big_converted_book_opens_and_its_text_is_kept_off_memory() {
+    let dir = tempfile::tempdir().unwrap();
     let host = Fake::default();
-    host.add("5", "book", "huge.txt", "H", vec![b'a'; 1000]);
-    host.0.lock().unwrap().items.get_mut("5").unwrap().0.files[0].size = crate::books::MOST_CONVERTED + 1;
-    let r = reader::info(&Books::default(), &host, "5").await;
-    assert_eq!(r.as_ref().unwrap_err().status, 422);
-    assert!(host.reads().is_empty(), "nothing of it was read");
+    // A text book of about 30 MiB: no limit of the module turns it away.
+    let words = "A line of made-up words for a long book.\n".repeat(750_000);
+    host.add("5", "book", "huge.txt", "H", words.into_bytes());
+    let books = Books::new(Some(dir.path().join("cache")));
+    let info = reader::info(&books, &host, "5").await.unwrap();
+    assert!(!info["spine"].as_array().unwrap().is_empty());
+    let first = info["spine"][0].as_str().unwrap().to_owned();
+    let html = chapter_html(&books, &host, "5", &first).await.unwrap();
+    assert!(html.contains("made-up words"));
+    // Its chapters are files in the cache folder while it is open, and gone when it is let go.
+    let files = || std::fs::read_dir(dir.path().join("cache")).unwrap().flat_map(|d| std::fs::read_dir(d.unwrap().path()).unwrap()).count();
+    assert!(files() > 0, "the chapters are on disk");
+    drop(books);
+    assert_eq!(files(), 0, "and go with the book");
 }
 
 // ---- notes ---------------------------------------------------------------------------------
@@ -718,15 +788,26 @@ async fn a_cover_becomes_the_poster() {
     assert_eq!(scan::cover(&books, &host, "3").await.unwrap(), scan::Cover::None);
     host.add("4", "movie", "film.epub", "F", epub("F", Some(&png())));
     assert_eq!(scan::cover(&books, &host, "4").await.unwrap(), scan::Cover::NotMine);
-    // A picture the server doesn't take (a GIF) is left.
-    let gif = b"GIF89a\x01\x00\x01\x00\x00\x00\x00;".to_vec();
-    host.add("5", "book", "gif.epub", "G", epub("Gif", Some(&gif)));
+    // A picture that can't be read is left.
+    let broken = b"GIF89a\x01\x00\x01\x00\x00\x00\x00;".to_vec();
+    host.add("5", "book", "gif.epub", "G", epub("Gif", Some(&broken)));
     assert_eq!(scan::cover(&books, &host, "5").await.unwrap(), scan::Cover::None);
-    // A picture over 2 MB is left.
-    let mut huge = png();
-    huge.extend(vec![0u8; scan::MOST_COVER + 10]);
-    host.add("6", "book", "huge.epub", "H", epub("Huge", Some(&huge)));
-    assert_eq!(scan::cover(&books, &host, "6").await.unwrap(), scan::Cover::None);
+    // A GIF, a BMP and an SVG are drawn again as JPEGs; one over 2 MB is made to fit.
+    for (id, name, bytes) in [("g", "gif", some_gif()), ("b", "bmp", some_bmp()), ("v", "svg", some_svg())] {
+        host.add(id, "book", &format!("{name}.epub"), name, epub_with_cover(name, bytes));
+        assert_eq!(scan::cover(&books, &host, id).await.unwrap(), scan::Cover::Set, "{name}");
+    }
+    let noise = noise_png(1500);
+    assert!(noise.len() > scan::MOST_COVER, "the picture is over 2 MB: {}", noise.len());
+    host.add("n", "book", "noise.epub", "N", epub_with_cover("noise", noise));
+    assert_eq!(scan::cover(&books, &host, "n").await.unwrap(), scan::Cover::Set);
+    {
+        let w = host.0.lock().unwrap();
+        for (id, mime, len) in w.posters.iter().filter(|p| ["g", "b", "v", "n"].contains(&p.0.as_str())).map(|p| (&p.0, &p.1, p.2)) {
+            assert_eq!(mime, "image/jpeg", "{id}");
+            assert!(len <= scan::MOST_COVER && len > 100, "{id}: {len}");
+        }
+    }
     // An administrator's picture is kept; and a server that doesn't let the module set it (the
     // revision of the Host API that lets a module set the pictures of the items it claims) is said.
     host.add("7", "book", "kept.epub", "K", epub("Kept", Some(&png())));

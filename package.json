@@ -8,7 +8,7 @@
   "scripts": {
     "build": "node scripts/build.mjs",
     "pretest": "npm run build",
-    "test": "node --experimental-strip-types --test scripts/test-web.mjs web/read/turnKeys.test.mjs web/read/links.test.mjs web/read/locator.test.mjs web/read/chapterBox.test.mjs web/read/witty-reader.test.mjs",
+    "test": "node --experimental-strip-types --test scripts/test-web.mjs web/read/turnKeys.test.mjs web/read/links.test.mjs web/read/locator.test.mjs web/read/chapterBox.test.mjs web/read/bookChoices.test.mjs web/read/witty-reader.test.mjs",
     "browser": "node scripts/browser.mjs"
   },
   "repository": "github:wittywilla/WittyEbook",

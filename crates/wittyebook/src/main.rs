@@ -22,6 +22,7 @@
 //! reader settings in a database of its own. It runs when something needs it and stops when idle.
 
 mod books;
+mod cover;
 mod define;
 mod formats;
 mod host;

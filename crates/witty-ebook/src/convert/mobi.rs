@@ -303,7 +303,7 @@ impl Pics<'_, '_> {
 }
 
 impl Env for Pics<'_, '_> {
-    fn image(&mut self, src: &str, _: usize) -> Option<String> {
+    fn image(&mut self, src: &str) -> Option<String> {
         let n: usize = if let Some(v) = src.strip_prefix("recindex:") {
             let v: i64 = v.parse().ok()?;
             if v <= 0 {

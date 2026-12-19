@@ -12,6 +12,7 @@ publish.workspace = true
 miniz_oxide = "0.9"
 encoding_rs = "0.8"
 html-escape = "0.3"
+ammonia = "4"
 
 [lints]
 workspace = true

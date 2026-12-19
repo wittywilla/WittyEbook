@@ -1,10 +1,10 @@
-//! EPUB: the package, the table of contents, copy-protection checks and chapters made safe with
-//! their styles and pictures inline.
+//! EPUB: the package, the table of contents, copy-protection checks and chapters made safe, with
+//! their styles in the chapter and their pictures and fonts by path.
 //!
-//! The Go server served an EPUB's files one by one (`handleEPUBFile`: chapters, styles, pictures)
-//! under a content-security policy. Here a chapter is one answer: its markup is sanitised, the style
-//! sheets it links are put in as one `<style>` block, and its pictures and fonts become `data:`
-//! addresses (see [`Epub::chapter`]).
+//! A chapter is one answer: its markup is sanitised, the style sheets it links are put in as one
+//! `<style>` block, and its pictures and fonts are named by `wkres:<path in the book>`, which the
+//! view loads one by one through the same route (see [`Epub::chapter`] and [`Epub::resource`]), so
+//! that only the markup counts toward the size of a chapter.
 
 use std::collections::HashMap;
 
@@ -14,14 +14,9 @@ use crate::limits::*;
 use crate::markup::{Lexer, Tok, attr_local, decode_text, local, unescape};
 use crate::sanitize::{Env, sanitize};
 use crate::source::Source;
-use crate::util::{b64_encode, book_image_type, dir_of, ext_of, join_path, percent_decode};
+use crate::util::{book_image_type, dir_of, ext_of, join_path, percent_decode, percent_encode_path};
 use crate::zip::Zip;
 use crate::{Info, TocEntry};
-
-/// The most of a font put into one chapter, in bytes (as `data:` addresses).
-pub const MAX_CHAPTER_FONTS: usize = 2 << 20;
-/// One font put into a chapter, in bytes.
-pub const MAX_CHAPTER_FONT: usize = 1 << 20;
 
 /// An open EPUB.
 pub(crate) struct Epub {
@@ -603,21 +598,23 @@ impl Epub {
         }
         let idx = self.entry(&self.cover)?;
         let bytes = self.zip.read(src, idx, max).ok()?;
-        let (mime, _) = crate::util::image_type(&bytes)?;
+        // A vector cover is given as a vector (the caller draws it; it is never put in a chapter).
+        let mime = match crate::util::image_type(&bytes) {
+            Some((mime, _)) => mime,
+            None if looks_like_svg(&bytes) => "image/svg+xml",
+            None => return None,
+        };
         Some((mime, bytes))
     }
 
     /// A chapter (or any other document of the book) as safe HTML: scripts, frames, objects, forms,
     /// event handlers and `javascript:` links are gone; its classes, ids, `lang`, `dir`, `epub:type`,
     /// `role` and inline styles stay; the style sheets it links come first as one `<style>` block
-    /// (with `html` and `body` selectors turned into `:host`, for a shadow root); pictures and
-    /// fonts of the book are `data:` addresses. Links to other documents of the book are rewritten
-    /// to the archive path of their target (with their `#` part). The whole answer is at most
-    /// [`MAX_CHAPTER_OUTPUT`] bytes: past it fonts are dropped first, then pictures, then the text
-    /// is cut where it is.
-    ///
-    /// Difference from the Go server: it sent the chapter's file as it was with a policy header,
-    /// and the browser fetched the styles and pictures one by one (`handleEPUBFile`).
+    /// (with `html` and `body` selectors turned into `:host`, for a shadow root). Pictures and
+    /// fonts of the book are `wkres:<path>` addresses (the path percent-encoded), for the view to
+    /// ask for one by one with [`Epub::resource`]; nothing is left out of a chapter for them. Links
+    /// to other documents of the book are rewritten to the archive path of their target (with
+    /// their `#` part). The answer is at most [`MAX_CHAPTER_OUTPUT`] bytes of markup and styles.
     pub fn chapter(&self, src: &dyn Source, path: &str) -> Result<String> {
         let idx = self.entry(path).ok_or(Error::NotFound)?;
         let in_spine = self.spine.iter().any(|s| s == path.split('#').next().unwrap_or(""));
@@ -627,30 +624,8 @@ impl Epub {
         let raw = self.zip.read_prefix(src, idx, MAX_CHAPTER_TEXT as usize)?;
         let text = decode_text(&raw);
         let name = self.zip.entries[idx].name.clone();
-        let dir = dir_of(&name);
-        let mut out = self.render(src, &text, &dir, true);
-        if out.over_cap && out.fonts_used {
-            out = self.render(src, &text, &dir, false);
-        }
-        Ok(out.html)
-    }
-
-    fn render(&self, src: &dyn Source, text: &str, dir: &str, fonts: bool) -> Rendered {
-        let styles_cap = MAX_CHAPTER_STYLES + if fonts { MAX_CHAPTER_FONTS } else { 0 };
-        let body_cap = MAX_CHAPTER_OUTPUT - styles_cap;
-        let mut env = EpubEnv {
-            epub: self,
-            src,
-            dir: dir.to_string(),
-            css: String::new(),
-            sheets: 0,
-            pictures: 0,
-            fonts_on: fonts,
-            font_bytes: 0,
-            css_extra: 0,
-            body_cap,
-        };
-        let body = sanitize(text, &mut env, body_cap);
+        let mut env = EpubEnv { epub: self, src, dir: dir_of(&name), css: String::new(), sheets: 0, pictures: 0 };
+        let body = sanitize(&text, &mut env, MAX_CHAPTER_OUTPUT - MAX_CHAPTER_STYLES);
         let mut html = String::with_capacity(env.css.len() + body.len() + 16);
         if !env.css.is_empty() {
             html.push_str("<style>");
@@ -658,14 +633,17 @@ impl Epub {
             html.push_str("</style>");
         }
         html.push_str(&body);
-        Rendered { over_cap: body.len() + 64 >= body_cap, fonts_used: env.font_bytes > 0, html }
+        Ok(html)
     }
-}
 
-struct Rendered {
-    html: String,
-    over_cap: bool,
-    fonts_used: bool,
+    /// A picture or a font of the book, by its path in the archive: its type and bytes. Only a
+    /// picture or a font a browser shows is given, at most [`MAX_RESOURCE`] bytes.
+    pub fn resource(&self, src: &dyn Source, path: &str) -> Result<(&'static str, Vec<u8>)> {
+        let idx = self.entry(path.split(['#', '?']).next().unwrap_or("")).ok_or(Error::NotFound)?;
+        let bytes = self.zip.read(src, idx, MAX_RESOURCE)?;
+        let mime = book_image_type(&bytes).or_else(|| font_type(&bytes)).ok_or(Error::NotFound)?;
+        Ok((mime, bytes))
+    }
 }
 
 struct EpubEnv<'a> {
@@ -676,11 +654,6 @@ struct EpubEnv<'a> {
     css: String,
     sheets: usize,
     pictures: usize,
-    fonts_on: bool,
-    font_bytes: usize,
-    /// Bytes of `data:` addresses counted against the style allowance.
-    css_extra: usize,
-    body_cap: usize,
 }
 
 fn font_type(b: &[u8]) -> Option<&'static str> {
@@ -698,8 +671,8 @@ fn font_type(b: &[u8]) -> Option<&'static str> {
 }
 
 impl EpubEnv<'_> {
-    /// The bytes of a file the markup or style names, relative to `base`: only the book's own.
-    fn file(&self, base: &str, reference: &str, max: usize) -> Option<Vec<u8>> {
+    /// The archive path of a file the markup or style names, relative to `base`: only the book's own.
+    fn path_of(&self, base: &str, reference: &str) -> Option<String> {
         let r = reference.trim();
         let path_part = r.split(['#', '?']).next().unwrap_or("");
         if path_part.is_empty() || path_part.starts_with("//") {
@@ -710,23 +683,24 @@ impl EpubEnv<'_> {
             return None; // an address with a scheme is not the book's
         }
         let full = join_path(base, &percent_decode(path_part));
+        self.epub.entry(&full).map(|i| self.epub.zip.entries[i].name.clone())
+    }
+
+    /// The bytes of a style sheet the markup names, relative to `base`.
+    fn file(&self, base: &str, reference: &str, max: usize) -> Option<Vec<u8>> {
+        let full = self.path_of(base, reference)?;
         let i = self.epub.entry(&full)?;
-        let e = &self.epub.zip.entries[i];
-        if e.size > max as u64 {
+        if self.epub.zip.entries[i].size > max as u64 {
             return None;
         }
         self.epub.zip.read(self.src, i, max).ok()
     }
 
-    /// A picture or font as a `data:` address; `used` is what the output has taken already and
-    /// `cap` what it may take.
-    fn data_url(&mut self, base: &str, reference: &str, font: bool, used: usize, cap: usize) -> Option<String> {
+    /// A picture or font as the address the view loads it by.
+    fn resource_url(&mut self, base: &str, reference: &str) -> Option<String> {
         let r = reference.trim();
         if let Some(rest) = r.strip_prefix("data:") {
-            if font {
-                return None;
-            }
-            // Only a picture of a kind a browser shows, base64 with nothing odd in it.
+            // A picture of a kind a browser shows, base64 with nothing odd in it, is kept as it is.
             let (head, payload) = rest.split_once(',')?;
             let head = head.to_ascii_lowercase();
             let kinds = ["image/png", "image/jpeg", "image/gif", "image/webp", "image/bmp", "image/avif"];
@@ -734,41 +708,19 @@ impl EpubEnv<'_> {
             if !kinds.contains(&mime) || enc != "base64" {
                 return None;
             }
-            if payload.len() > MAX_CHAPTER_PICTURE * 4 / 3 + 8
+            if payload.len() > MAX_INLINE_PICTURE * 4 / 3 + 8
                 || !payload.bytes().all(|c| c.is_ascii_alphanumeric() || matches!(c, b'+' | b'/' | b'='))
             {
                 return None;
             }
-            let url = format!("data:{mime};base64,{payload}");
-            return (used + url.len() <= cap).then_some(url);
+            return Some(format!("data:{mime};base64,{payload}"));
         }
-        let max = if font { MAX_CHAPTER_FONT } else { MAX_CHAPTER_PICTURE };
-        let bytes = self.file(base, r, max)?;
-        let mime = if font { font_type(&bytes)? } else { book_image_type(&bytes)? };
-        let url = format!("data:{mime};base64,{}", b64_encode(&bytes));
-        (used + url.len() <= cap).then_some(url)
-    }
-
-    /// A reference inside a style: counted against the style allowance.
-    fn css_url(&mut self, base: &str, reference: &str, font: bool) -> Option<String> {
-        if font && (!self.fonts_on || self.font_bytes >= MAX_CHAPTER_FONTS) {
-            return None;
-        }
-        let used = self.css.len() + self.css_extra;
-        let cap = if font { used + (MAX_CHAPTER_FONTS - self.font_bytes) } else { MAX_CHAPTER_STYLES };
-        let url = self.data_url(base, reference, font, used, cap)?;
-        if font {
-            self.font_bytes += url.len();
-        } else {
-            self.css_extra += url.len();
-        }
-        Some(url)
+        let full = self.path_of(base, r)?;
+        Some(format!("wkres:{}", percent_encode_path(&full)))
     }
 
     fn add_css(&mut self, css: String) {
-        // The style's own text is held to MAX_CHAPTER_STYLES; fonts are counted separately.
-        let own = self.css.len().saturating_sub(self.font_bytes);
-        if css.is_empty() || own + css.len() > MAX_CHAPTER_STYLES + self.font_bytes + MAX_CHAPTER_FONTS {
+        if css.is_empty() || self.css.len() + css.len() > MAX_CHAPTER_STYLES {
             return;
         }
         self.css.push_str(&css);
@@ -776,12 +728,12 @@ impl EpubEnv<'_> {
 }
 
 impl Env for EpubEnv<'_> {
-    fn image(&mut self, src: &str, used: usize) -> Option<String> {
+    fn image(&mut self, src: &str) -> Option<String> {
         if self.pictures >= MAX_CHAPTER_PICTURES {
             return None;
         }
         let dir = self.dir.clone();
-        let url = self.data_url(&dir, src, false, used, self.body_cap)?;
+        let url = self.resource_url(&dir, src)?;
         self.pictures += 1;
         Some(url)
     }
@@ -792,7 +744,7 @@ impl Env for EpubEnv<'_> {
         true
     }
     fn stylesheet(&mut self, href: &str) {
-        if self.sheets >= MAX_STYLESHEETS || self.css.len() >= MAX_CHAPTER_STYLES + MAX_CHAPTER_FONTS {
+        if self.sheets >= MAX_STYLESHEETS || self.css.len() >= MAX_CHAPTER_STYLES {
             return;
         }
         let Some(bytes) = self.file(&self.dir.clone(), href, MAX_STYLESHEET) else { return };
@@ -802,19 +754,25 @@ impl Env for EpubEnv<'_> {
             let full = join_path(&self.dir, &percent_decode(href.split(['#', '?']).next().unwrap_or("")));
             dir_of(&full)
         };
-        let css = clean_sheet(&text, true, &mut |u, font| self.css_url(&sheet_dir, u, font));
+        let css = clean_sheet(&text, true, &mut |u, _font| self.resource_url(&sheet_dir, u));
         self.add_css(css);
     }
     fn style_block(&mut self, css: &str) {
-        if self.css.len() >= MAX_CHAPTER_STYLES + MAX_CHAPTER_FONTS || css.len() > MAX_STYLESHEET {
+        if self.css.len() >= MAX_CHAPTER_STYLES || css.len() > MAX_STYLESHEET {
             return;
         }
         let dir = self.dir.clone();
-        let cleaned = clean_sheet(css, true, &mut |u, font| self.css_url(&dir, u, font));
+        let cleaned = clean_sheet(css, true, &mut |u, _font| self.resource_url(&dir, u));
         self.add_css(cleaned);
     }
     fn style_attr(&mut self, css: &str) -> Option<String> {
         let dir = self.dir.clone();
-        Some(clean_declarations(css, &mut |u, font| if font { None } else { self.css_url(&dir, u, false) }))
+        Some(clean_declarations(css, &mut |u, font| if font { None } else { self.resource_url(&dir, u) }))
     }
+}
+
+/// Whether bytes are an SVG picture: an `<svg` element in the first kilobyte.
+fn looks_like_svg(b: &[u8]) -> bool {
+    let head = &b[..b.len().min(1024)];
+    head.windows(4).any(|w| w.eq_ignore_ascii_case(b"<svg"))
 }

@@ -48,7 +48,8 @@ pub struct App {
 impl App {
     /// An app over the module's data folder.
     pub fn new(state: State) -> Self {
-        Self { state, books: Books::default(), words: Cache::default() }
+        let cache = state.cache_dir();
+        Self { state, books: Books::new(cache), words: Cache::default() }
     }
 }
 
@@ -96,7 +97,13 @@ async fn reader_page(cx: Cx, Path((item, _n)): Path<(String, String)>) -> Result
 }
 
 async fn reader_chapter(witty::web::State(app): AppState, cx: Cx, Path(item): Path<String>, Query(q): Params) -> Result<Response, Fail> {
-    Ok(html(reader::chapter(&app.books, &host(&cx), &item, first(&q, "path")).await?))
+    Ok(match reader::document(&app.books, &host(&cx), &item, first(&q, "path")).await? {
+        reader::Document::Html(h) => html(h),
+        reader::Document::Resource(mime, bytes) => {
+            let h = [(header::CONTENT_TYPE, mime), (header::CACHE_CONTROL, "no-store"), (header::X_CONTENT_TYPE_OPTIONS, "nosniff")];
+            (StatusCode::OK, h, bytes).into_response()
+        }
+    })
 }
 
 async fn reader_search(witty::web::State(app): AppState, cx: Cx, Path(item): Path<String>, Query(q): Params) -> Result<Response, Fail> {

@@ -20,7 +20,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { centerline, cite, colorName, Define, exportNotes, Field, fill, HighlightEditor, hits, IconBack, IconBookmark, IconClose, IconContents, IconHandwriting, IconNext, IconNotes, IconPrev, IconSearch, IconSettings, IconSpeaker, IconStop, InkBar, InkDefs, InkStroke, loadInk, NotesPanel, outline, pointPressure, Range, saveInk, SelectionBar, settingBool, settingEnum, settingInt, laterSaver, Sheet, useAnnotations, useColorLabels, useHost, type Ann, type ReaderHost, type DrawTool, type InkPrefs, type Stroke } from '@wittywilla/wittyink'
 import './ebook.css'
 import { turnFor } from './turnKeys'
-import { clearSelection, loadChapter, mountBox, offsetAtPoint, origin, selectedRange, textIndex, type Box, type TextIdx } from './chapterBox'
+import { clearSelection, loadChapter, mountBox, offsetAtPoint, origin, resolveResources, selectedRange, textIndex, type Box, type TextIdx } from './chapterBox'
 import { isNoteLink, resolveLink } from './links'
 import { fromLocator, locator } from './locator'
 
@@ -45,8 +45,6 @@ type Prefs = {
 // (they can carry a token), and it is kept short.
 const errText = (e: unknown) => String((e as Error)?.message || e || '').replace(/([a-z][a-z0-9+.-]*:\/\/[^\s?#"']*|\/[^\s?#"']*)[?#][^\s"']*/gi, '$1').slice(0, 500)
 const DEF: Prefs = { layout: 'auto', font: 100, family: 'publisher', line: 1.55, margin: 2, justify: true, theme: 'light', brightness: 1, warmth: 0 }
-// What 0.9 kept on the device, once, when the person has saved nothing of their own (see migrate).
-const PREFS_KEY = 'wms.ereader'
 const THEMES: Record<Prefs['theme'], [string, string, string]> = {
   light: ['#ffffff', '#1d1d1f', '#6b6b70'], sepia: ['#f4ecd8', '#3b2f1e', '#7a6a50'], dark: ['#1c1c1e', '#e5e5e7', '#98989d'], black: ['#000000', '#d4d4d6', '#8e8e93'],
 }
@@ -73,18 +71,12 @@ const toSettings = (p: Prefs) => ({
   layout: p.layout, pageColour: p.theme, font: p.family, textSize: Math.round(p.font), lineSpacing: Math.round(p.line * 100), margins: p.margin, justify: p.justify,
   brightness: Math.round(p.brightness * 100), warmth: Math.round((p.warmth / 0.45) * 100),
 })
-function loadPrefs(host?: ReaderHost): Prefs {
-  return fromSettings(host?.settings?.get(), DEF)
-}
-// 0.9 kept the reader's choices in the browser's storage. A view has no storage to reach when its page
-// has no origin, and where it has, what was kept is saved once as the person's settings.
-export function migrate(host: ReaderHost, storage: Pick<Storage, 'getItem'> | undefined = (() => { try { return localStorage } catch { return undefined } })()) {
-  const now = host.settings?.get() ?? {}
-  if (now.migrated === 1 || !storage) return
-  let old: Partial<Prefs> | null = null
-  try { old = JSON.parse(storage.getItem(PREFS_KEY) || 'null') } catch { /* nothing usable */ }
-  if (!old || typeof old !== 'object') return
-  host.settings?.save({ ...toSettings(fromSettings(undefined, { ...DEF, ...old })), migrated: 1 })
+import { booksOf, withBook } from './bookChoices'
+/** The choices as the person has them for this book: the book's own over the person's. */
+export function prefsFor(v: Record<string, unknown> | undefined, key: string): { prefs: Prefs; own: boolean } {
+  const base = fromSettings(v, DEF)
+  const mine = booksOf(v)[key]
+  return mine && typeof mine === 'object' ? { prefs: fromSettings(mine, base), own: true } : { prefs: base, own: false }
 }
 const fmtMin = (m: number) => (m < 1 ? 'less than a minute' : m < 60 ? `${Math.round(m)} min` : `${Math.floor(m / 60)} h ${Math.round(m % 60)} min`)
 // A link target inside the book, relative to the chapter it is in.
@@ -165,7 +157,9 @@ export default function EpubReader() {
   const spine = info.spine
   const words = info.words.length === spine.length ? info.words : spine.map(() => 0)
   const totalWords = words.reduce((a, b) => a + b, 0) || 1
-  const [p, setP] = useState(() => loadPrefs(host))
+  const first = useMemo(() => prefsFor(host.settings.get(), host.key), []) // eslint-disable-line react-hooks/exhaustive-deps
+  const [p, setP] = useState(first.prefs)
+  const [own, setOwn] = useState(first.own) // the display choices are this book's own
   const savePrefs = useMemo(() => laterSaver((v) => host.settings.save(v)), [host])
   const at = fromLocator(host.start, spine.length)
   const [chapter, setChapter] = useState(at.chapter)
@@ -198,7 +192,21 @@ export default function EpubReader() {
   const barTimer = useRef<any>(null)
   const savePos = useRef(-1)
 
-  const setPrefs = (v: Partial<Prefs>) => setP((cur) => { const n = { ...cur, ...v }; savePrefs(toSettings(n)); return n })
+  const setPrefs = (v: Partial<Prefs>) => setP((cur) => {
+    const n = { ...cur, ...v }
+    // Own to this book: kept under `books`; else the person's, for every book.
+    savePrefs(own ? { books: withBook(booksOf(host.settings.get()), host.key, toSettings(n)) } : toSettings(n))
+    return n
+  })
+  const setOwnChoices = (on: boolean) => {
+    setOwn(on)
+    const books = booksOf(host.settings.get())
+    if (on) host.settings.save({ books: withBook(books, host.key, toSettings(p)) })
+    else {
+      host.settings.save({ books: withBook(books, host.key, null) })
+      setP(fromSettings(host.settings.get(), DEF))
+    }
+  }
   const setInk = (v: Partial<InkPrefs>) => setInkState((cur) => { const n = { ...cur, ...v }; saveInk(n, host); return n })
   // Two pages need room: "Auto" shows them on wide landscape screens, and
   // even "Two pages" shows one on a phone.
@@ -395,17 +403,38 @@ export default function EpubReader() {
   // A chapter is fetched as HTML the host made safe, and shown in the page's shadow root. A turn that comes
   // before the chapter has loaded waits (`loaded` is false), and a chapter that is slow doesn't show over a newer one.
   const shown = useRef(-1)
+  // Chapters ready to show, with their pictures and fonts named by address: the one on show and the next, which is
+  // fetched as soon as the one on show is up, so a turn into it has nothing to wait for.
+  const ready = useRef(new Map<number, Promise<string>>())
+  // The start of every address the host gave for the book's own pictures and fonts: the only outside `src` a chapter keeps.
+  const trusted = useRef('')
+  const htmlOf = (i: number): Promise<string> => {
+    const have = ready.current.get(i)
+    if (have) return have
+    const made = host.epub!.chapterHtml(spine[i]).then(async (h) => {
+      if (!trusted.current) {
+        const u = new URL(await Promise.resolve(host.epub!.chapterUrl(spine[i])))
+        trusted.current = u.origin + u.pathname
+      }
+      return resolveResources(h, (path) => host.epub!.chapterUrl(path))
+    })
+    ready.current.set(i, made)
+    made.catch(() => ready.current.get(i) === made && ready.current.delete(i))
+    for (const k of [...ready.current.keys()]) if (k < chapter - 1 || k > chapter + 2) ready.current.delete(k)
+    return made
+  }
   useEffect(() => {
     const el = pageEl.current
     if (!el) return
     const box = boxRef.current ?? (boxRef.current = mountBox(el))
     let current = true
     loaded.current = false
-    host.epub!.chapterHtml(spine[chapter]).then((html) => {
+    htmlOf(chapter).then((html) => {
       if (!current) return
-      loadChapter(box, html)
+      loadChapter(box, html, trusted.current)
       shown.current = chapter
       onLoad()
+      if (chapter + 1 < spine.length) void htmlOf(chapter + 1).catch(() => {})
     }).catch((e) => {
       if (!current) return
       if (!reported.current.has(chapter)) { reported.current.add(chapter); host.report?.('warn', 'a chapter could not be loaded', { stack: errText(e), page: String(chapter + 1) }) }
@@ -886,6 +915,7 @@ export default function EpubReader() {
               <Field label="Paragraphs">
                 <label className="check-row"><input type="checkbox" checked={p.justify} onChange={(e) => setPrefs({ justify: e.target.checked })} /> Justify and hyphenate</label>
               </Field>
+              <label className="check-row"><input type="checkbox" checked={own} onChange={(e) => setOwnChoices(e.target.checked)} /> Only for this book</label>
               <button className="btn sm ghost rd-reset" onClick={() => setPrefs(DEF)}>Reset to defaults</button>
             </div>
           )}

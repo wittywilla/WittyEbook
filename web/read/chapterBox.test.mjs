@@ -5,7 +5,7 @@
 // real shadow root is checked in a browser (scripts/browser.mjs).
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { selectedRange } from './chapterBox.ts'
+import { resolveResources, selectedRange } from './chapterBox.ts'
 
 const range = (text, collapsed = false) => ({ collapsed, toString: () => text, setStart() {}, setEnd() {} })
 const inside = { contains: () => true }
@@ -41,4 +41,17 @@ test('elsewhere the document\'s selection is used when it is in the root', () =>
 test('a collapsed selection is none', () => {
   const root = { getSelection: () => ({ rangeCount: 1, isCollapsed: true, getRangeAt: () => range('') }), contains: () => true }
   assert.equal(selectedRange({ root }, { getSelection: () => ({ rangeCount: 1, getRangeAt: () => range('', true) }) }), null)
+})
+
+test('a chapter\'s pictures and fonts are named by the address the host gives', async () => {
+  const asked = []
+  const urlOf = async (path) => (asked.push(path), `http://host/api/reader/5/chapter?path=${encodeURIComponent(path)}&sig=1`)
+  const html = '<img src="wkres:OEBPS/a%20b.png"><style>@font-face{src:url(wkres:OEBPS/f.ttf)}.x{background:url(wkres:OEBPS/a%20b.png)}</style>'
+  const out = await resolveResources(html, urlOf)
+  assert.ok(!out.includes('wkres:'), out)
+  assert.ok(out.includes('src="http://host/api/reader/5/chapter?path=OEBPS%2Fa%20b.png&sig=1"'), out)
+  assert.deepEqual(asked.sort(), ['OEBPS/a b.png', 'OEBPS/f.ttf'], 'each path once, decoded')
+  // Nothing to resolve is nothing asked; an address that can't be had leaves the place empty.
+  assert.equal(await resolveResources('<p>words</p>', () => { throw new Error('no') }), '<p>words</p>')
+  assert.equal(await resolveResources('<img src="wkres:a.png">', () => Promise.reject(new Error('no'))), '<img src="">')
 })

@@ -35,6 +35,11 @@ impl State {
         self.slot.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
+    /// Where converted books are kept while open: a folder of the module's data folder.
+    pub fn cache_dir(&self) -> Option<PathBuf> {
+        self.dir.as_ref().map(|d| d.join("cache"))
+    }
+
     /// The database, opened the first time something needs it.
     pub fn db(&self) -> Result<Arc<Db>, Fail> {
         let mut slot = self.slot();

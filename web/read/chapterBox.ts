@@ -44,7 +44,7 @@ export function mountBox(el: HTMLElement): Box {
  * is about to be shown (script and frames, event handlers, `javascript:` addresses, and addresses of
  * anywhere but the chapter's own pictures).
  */
-export function scrub(tree: ParentNode) {
+export function scrub(tree: ParentNode, trusted = '') {
   tree.querySelectorAll(NEVER).forEach((n) => n.remove())
   for (const el of Array.from(tree.querySelectorAll('*'))) {
     for (const a of Array.from(el.attributes)) {
@@ -52,16 +52,16 @@ export function scrub(tree: ParentNode) {
       const value = a.value.trim().toLowerCase()
       if (name.startsWith('on')) el.removeAttribute(a.name)
       else if ((name === 'href' || name === 'src' || name === 'xlink:href' || name === 'action' || name === 'formaction') && /^(javascript|vbscript):/.test(value.replace(/[\u0000- ]/g, ''))) el.removeAttribute(a.name)
-      else if (name === 'src' && /^(https?:)?\/\//.test(value)) el.removeAttribute(a.name)
+      else if (name === 'src' && /^(https?:)?\/\//.test(value) && !(trusted && a.value.trim().startsWith(trusted))) el.removeAttribute(a.name)
     }
   }
 }
 
 /** Puts a chapter in the box: its styles aside, the rest as the content. */
-export function loadChapter(box: Box, html: string) {
+export function loadChapter(box: Box, html: string, trusted = '') {
   const t = document.createElement('template')
   t.innerHTML = html
-  scrub(t.content)
+  scrub(t.content, trusted)
   const styles = Array.from(t.content.querySelectorAll('style'))
   box.sheet.replaceChildren(...styles)
   box.body.replaceChildren(t.content)
@@ -144,4 +144,25 @@ export function offsetAtPoint(box: Pick<Box, 'root' | 'body'>, idx: TextIdx, x: 
     }
   }
   return -1
+}
+
+/**
+ * The chapter's HTML with every `wkres:<path>` (how the module names a picture or font of the book, in markup and in
+ * styles) made the address the host gives for that path: `urlOf` is `witty.reader.chapter(path)`'s, kept by the kit. A
+ * resource that has no address is left empty, so the browser skips it and the text is still there.
+ */
+export async function resolveResources(html: string, urlOf: (path: string) => string | Promise<string>): Promise<string> {
+  const re = /wkres:([A-Za-z0-9._~/%-]+)/g
+  const found = new Set<string>()
+  for (const m of html.matchAll(re)) found.add(m[1])
+  if (!found.size) return html
+  const urls = new Map<string, string>()
+  await Promise.all(
+    [...found].map(async (f) => {
+      let path = f
+      try { path = decodeURIComponent(f) } catch { /* as it is */ }
+      urls.set(f, await Promise.resolve(urlOf(path)).catch(() => ''))
+    }),
+  )
+  return html.replace(re, (_, f: string) => urls.get(f) ?? '')
 }

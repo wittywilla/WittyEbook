@@ -57,8 +57,11 @@ pub const MAX_STYLESHEETS: usize = 32;
 /// One style sheet's source, in bytes.
 pub const MAX_STYLESHEET: usize = 512 << 10;
 /// Pictures put into one chapter.
-pub const MAX_CHAPTER_PICTURES: usize = 512;
+pub const MAX_CHAPTER_PICTURES: usize = 4096;
 /// One picture put into a chapter, in bytes (before it is written as a `data:` address).
-pub const MAX_CHAPTER_PICTURE: usize = 4 << 20;
+pub const MAX_INLINE_PICTURE: usize = 4 << 20;
+/// One picture or font of a book answered at a time, in bytes. Large because a page scan can be many megabytes and only one is in memory
+/// per call (the old 4 MB was for what was put inline).
+pub const MAX_RESOURCE: usize = 32 << 20;
 /// The longest a search query is (in characters); the rest is ignored. (New.)
 pub const MAX_QUERY: usize = 200;

@@ -297,8 +297,9 @@ impl Book {
         let r = catch_unwind(AssertUnwindSafe(|| match &self.kind {
             Kind::Epub(e) => e.cover(&*self.src, max).map(|(mime, data)| Cover { mime, data }),
             Kind::Converted(c) => {
-                let img = c.images.iter().find(|i| !c.cover.is_empty() && i.name == c.cover)?;
-                (img.data.len() <= max).then(|| Cover { mime: img.mime, data: img.data.clone() })
+                let k = c.images.iter().position(|i| !c.cover.is_empty() && i.name == c.cover)?;
+                let img = &c.images[k];
+                (img.size <= max).then(|| c.image_data(k).map(|d| Cover { mime: img.mime, data: d.into_owned() }))?
             }
         }));
         r.unwrap_or_default()
@@ -335,25 +336,23 @@ impl Book {
                 reading::plain_text(&markup::decode_text(&bytes))
             }
             Kind::Converted(c) => {
-                let Some(ch) = c.chapters.get(chapter) else { return String::new() };
-                let mut n = reading::chapter_cap(*budget).min(ch.body.len());
-                while !ch.body.is_char_boundary(n) {
+                let Some(body) = c.body(chapter) else { return String::new() };
+                let mut n = reading::chapter_cap(*budget).min(body.len());
+                while !body.is_char_boundary(n) {
                     n -= 1;
                 }
                 *budget -= n as i64;
-                reading::plain_text(&ch.body[..n])
+                reading::plain_text(&body[..n])
             }
         }));
         r.unwrap_or_default()
     }
 
     /// A chapter (a path of [`Info::spine`], or another document of an EPUB) as safe HTML: no
-    /// script, frame, object, embed, event handler or `javascript:` link; its styles and pictures
-    /// inline, pictures as `data:` addresses. At most [`limits::MAX_CHAPTER_OUTPUT`] bytes: past it
-    /// fonts and pictures are left out rather than failing.
-    ///
-    /// Where the Go server served an EPUB's files one by one (`handleEPUBFile`), this inlines them
-    /// in the chapter; an EPUB chapter keeps its classes, ids, `lang`, `dir`, `epub:type`, `role`
+    /// script, frame, object, embed, event handler or `javascript:` link; its styles inline, and its
+    /// pictures and fonts named `wkres:<path>` for the view to ask for with [`Book::resource`], so
+    /// nothing is left out of a chapter for them. At most [`limits::MAX_CHAPTER_OUTPUT`] bytes of
+    /// markup and styles. An EPUB chapter keeps its classes, ids, `lang`, `dir`, `epub:type`, `role`
     /// and inline styles, and its linked style sheets come first as one `<style>` block.
     pub fn chapter(&self, path: &str) -> Result<String> {
         guarded(|| match &self.kind {
@@ -361,8 +360,34 @@ impl Book {
             Kind::Converted(c) => {
                 let p = path.split('#').next().unwrap_or("");
                 let i = (0..c.chapters.len()).find(|&i| converted_name(i) == p).ok_or(Error::NotFound)?;
-                let mut env = ConvEnv { conv: c, pictures: 0 };
-                Ok(sanitize::sanitize(&c.chapters[i].body, &mut env, limits::MAX_CHAPTER_OUTPUT))
+                let mut env = ConvEnv { conv: c };
+                let body = c.body(i).ok_or(Error::Damaged)?;
+                Ok(sanitize::sanitize(&body, &mut env, limits::MAX_CHAPTER_OUTPUT))
+            }
+        })
+    }
+
+    /// Moves a converted book's chapters and pictures out of memory into files in `dir` (an EPUB is read from its file as it
+    /// goes and has nothing to move). The folder is removed when the book is dropped.
+    pub fn spill(&mut self, dir: &std::path::Path) -> std::io::Result<()> {
+        match &mut self.kind {
+            Kind::Converted(c) => c.spill(dir),
+            Kind::Epub(_) => Ok(()),
+        }
+    }
+
+    /// A picture or font of the book by the path a chapter names it with (`wkres:` without the
+    /// scheme, percent-decoded): its type and bytes, at most [`limits::MAX_RESOURCE`].
+    pub fn resource(&self, path: &str) -> Result<(&'static str, Vec<u8>)> {
+        guarded(|| match &self.kind {
+            Kind::Epub(e) => e.resource(&*self.src, path),
+            Kind::Converted(c) => {
+                let name = path.strip_prefix("images/").ok_or(Error::NotFound)?;
+                let k = c.images.iter().position(|i| i.name == name).ok_or(Error::NotFound)?;
+                if c.images[k].size > limits::MAX_RESOURCE {
+                    return Err(Error::TooBig);
+                }
+                Ok((c.images[k].mime, c.image_data(k).ok_or(Error::Damaged)?.into_owned()))
             }
         })
     }
@@ -385,27 +410,15 @@ impl Book {
     }
 }
 
-/// A converted chapter's pictures, put inline when the chapter is asked for.
+/// A converted chapter's pictures, named by path when the chapter is asked for.
 struct ConvEnv<'a> {
     conv: &'a convert::Conv,
-    pictures: usize,
 }
 
 impl sanitize::Env for ConvEnv<'_> {
-    fn image(&mut self, src: &str, used: usize) -> Option<String> {
+    fn image(&mut self, src: &str) -> Option<String> {
         let name = src.strip_prefix("images/")?;
-        if self.pictures >= limits::MAX_CHAPTER_PICTURES {
-            return None;
-        }
-        let img = self.conv.images.iter().find(|i| i.name == name)?;
-        if img.data.len() > limits::MAX_CHAPTER_PICTURE {
-            return None;
-        }
-        let url = format!("data:{};base64,{}", img.mime, util::b64_encode(&img.data));
-        if used + url.len() > limits::MAX_CHAPTER_OUTPUT {
-            return None;
-        }
-        self.pictures += 1;
-        Some(url)
+        self.conv.images.iter().find(|i| i.name == name)?;
+        Some(format!("wkres:images/{}", util::percent_encode_path(name)))
     }
 }

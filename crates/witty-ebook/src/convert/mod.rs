@@ -29,6 +29,8 @@ mod text;
 pub(crate) struct Chapter {
     pub title: String,
     pub body: String,
+    /// The length of `body` once it is spilled to disk.
+    pub size: usize,
 }
 
 /// A picture of the book, stored under `images/<name>`.
@@ -37,6 +39,8 @@ pub(crate) struct Image {
     pub name: String,
     pub mime: &'static str,
     pub data: Vec<u8>,
+    /// The length of `data` once it is spilled to disk.
+    pub size: usize,
 }
 
 /// What a conversion produces.
@@ -52,9 +56,58 @@ pub(crate) struct Conv {
     /// Names the image that is the book's cover ("" = none).
     pub cover: String,
     image_bytes: usize,
+    /// The folder the chapters' markup and the pictures were written to (see [`Conv::spill`]); they are not in memory then.
+    spilled: Option<std::path::PathBuf>,
+}
+
+impl Drop for Conv {
+    fn drop(&mut self) {
+        if let Some(d) = &self.spilled {
+            let _ = std::fs::remove_dir_all(d);
+        }
+    }
 }
 
 impl Conv {
+    /// Writes every chapter's markup and every picture to files in `dir` (made new) and frees them from memory, so a big
+    /// converted book costs memory only while it is converted. The folder goes when the book does.
+    pub fn spill(&mut self, dir: &std::path::Path) -> std::io::Result<()> {
+        let _ = std::fs::remove_dir_all(dir);
+        std::fs::create_dir_all(dir)?;
+        self.spilled = Some(dir.to_path_buf());
+        for (i, c) in self.chapters.iter_mut().enumerate() {
+            std::fs::write(dir.join(format!("c{i:05}.html")), c.body.as_bytes())?;
+            c.size = c.body.len();
+            c.body = String::new();
+        }
+        for (i, im) in self.images.iter_mut().enumerate() {
+            std::fs::write(dir.join(format!("i{i:05}.bin")), &im.data)?;
+            im.size = im.data.len();
+            im.data = Vec::new();
+        }
+        Ok(())
+    }
+
+    /// A chapter's markup, read from disk when it was spilled.
+    pub fn body(&self, i: usize) -> Option<std::borrow::Cow<'_, str>> {
+        let c = self.chapters.get(i)?;
+        match &self.spilled {
+            None => Some(std::borrow::Cow::Borrowed(&c.body)),
+            Some(d) => {
+                Some(std::borrow::Cow::Owned(String::from_utf8_lossy(&std::fs::read(d.join(format!("c{i:05}.html"))).ok()?).into_owned()))
+            }
+        }
+    }
+
+    /// The bytes of the picture at position `i` of `images`, read from disk when it was spilled.
+    pub fn image_data(&self, i: usize) -> Option<std::borrow::Cow<'_, [u8]>> {
+        let im = self.images.get(i)?;
+        match &self.spilled {
+            None => Some(std::borrow::Cow::Borrowed(&im.data)),
+            Some(d) => Some(std::borrow::Cow::Owned(std::fs::read(d.join(format!("i{i:05}.bin"))).ok()?)),
+        }
+    }
+
     /// Keeps a picture if its bytes really are one of the kinds a browser shows, and returns its
     /// stored name ("" when it was refused). SVG never qualifies: as a picture in a chapter it
     /// could carry a script.
@@ -65,7 +118,7 @@ impl Conv {
         }
         let name = format!("{:05}{}", self.images.len() + 1, ext);
         self.image_bytes += data.len();
-        self.images.push(Image { name: name.clone(), mime, data });
+        self.images.push(Image { name: name.clone(), mime, size: data.len(), data });
         name
     }
 
@@ -81,7 +134,7 @@ impl Conv {
         if title.is_empty() {
             title = format!("Part {}", self.chapters.len() + 1);
         }
-        self.chapters.push(Chapter { title, body: body.to_string() });
+        self.chapters.push(Chapter { title, size: body.len(), body: body.to_string() });
     }
 }
 
