@@ -63,4 +63,4 @@ Preloading the next chapter, per-book display choices, pictures and fonts loaded
 
 - `limits.memory` above 128 MB: `witty test` caps a module at 128 MB, so the module declares 120 MB. module-sdk plans `limits: {memory, cpu, reason}` per process at the next revision; the converter then moves to its own process there.
 - The host's per-call response size against `MAX_RESOURCE` (32 MiB) is not known at the pinned rev.
-- `witty-ebook` still has no EPUB 3 navigation-document contents (the NCX is read).
+- Nothing waits on the contents: the EPUB 3 navigation document is read first, the NCX after it.

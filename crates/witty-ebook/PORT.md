@@ -106,7 +106,7 @@ New limits: `MAX_CHAPTER_OUTPUT` (8 MB, the module's answer cap), `MAX_CHAPTER_S
   decides how many requests it runs), the open-archive cache (`archiveCache`, `ArchiveEPUB*`: `Book` keeps its directory
   and word counts for as long as it is held), `bookConvert` (a lock around conversion), `BookEPUB` (cache file naming and
   trimming), `readEPUBMeta` (the item's scan fields and cover), annotations, `servePageFile` and comics (WittyComics).
-  The EPUB 3 navigation document is still not read for contents, as in Go (the NCX is); a book without an NCX has a spine and
+  The EPUB 3 navigation document (`nav[epub:type=toc]`, nested `ol`/`li`/`a`) is read for contents before the NCX (Go read only the NCX); a book with neither has a spine and
   no contents.
 - Errors: `Error::code()` is `protected`, `encrypted`, `too_big`, `not_a_book`, `damaged`, `unsupported`, `no_text`,
   `not_found` or `io`. Go's free-text messages are `Display` texts that never hold book text or paths.

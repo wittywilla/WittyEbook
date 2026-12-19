@@ -13,7 +13,7 @@ const para = (n, tag = 'p') => `<${tag}>${PARA.repeat(n)}</${tag}>`
 /** The made-up book: four chapters; the second has a footnote and a link to the third. */
 export const SPINE = ['OEBPS/one.xhtml', 'OEBPS/two.xhtml', 'OEBPS/three.xhtml', 'OEBPS/four%20b.xhtml']
 export const CHAPTERS = {
-  [SPINE[0]]: `<h1 id="start">The First Light</h1>${para(40)}${para(40)}${para(30)}`,
+  [SPINE[0]]: `<h1 id="start">The First Light</h1><p><img src="wkres:OEBPS/pic.png" alt="A dot" width="8" height="8"></p>${para(40)}${para(40)}${para(30)}`,
   [SPINE[1]]: `<h1>The Keeper</h1>${para(40)}<p id="back">Note<a href="#n1" epub:type="noteref" id="r1">1</a> and <a href="OEBPS/three.xhtml#late">on to the third</a>, or <a href="https://example.test/page">the web</a>.</p>${para(40)}<aside id="n1" epub:type="footnote"><p>A note: the keeper's log.</p></aside>`,
   [SPINE[2]]: `<h1>Ships</h1>${para(30)}<p id="late">Late in the night ${PARA.repeat(5)}</p>${para(30)}`,
   [SPINE[3]]: `<h1>The Last Page</h1>${para(30)}`,
@@ -24,6 +24,9 @@ export const INFO = {
   words: SPINE.map((s) => CHAPTERS[s].replace(/<[^>]+>/g, ' ').split(/\s+/).filter(Boolean).length),
   language: 'en',
 }
+
+// A picture of the book, as the module answers one by path: a 1 by 1 PNG.
+const PIC = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64')
 
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css' }
 
@@ -87,7 +90,9 @@ export function fixtures(module) {
     }
     if (url.pathname === '/api/reader/5/info') return json(INFO)
     if (url.pathname === '/api/reader/5/chapter') {
-      const html = CHAPTERS[url.searchParams.get('path')]
+      const at = url.searchParams.get('path')
+      if (at === 'OEBPS/pic.png') return send(200, 'image/png', PIC, { 'access-control-allow-origin': '*' })
+      const html = CHAPTERS[at]
       return html ? send(200, 'text/html', html, { 'access-control-allow-origin': '*' }) : json({ error: 'no' }, 404)
     }
     if (url.pathname === '/api/reader/5/search') {

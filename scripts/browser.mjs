@@ -151,6 +151,9 @@ try {
   bad.length = 0 // refused on purpose
   assert.equal(await run("document.querySelectorAll('style, script:not([src])').length", view), 0, 'no inline script or style is in the page')
   assert.equal(await run("document.querySelector('.wk-box').shadowRoot.querySelectorAll('script, iframe, [onclick]').length", view), 0, 'nothing live is in a chapter')
+  // The book's picture is loaded by path from the host (no data: address), and shows.
+  await until('the picture is loaded from the host by path', () => run("(() => { const i = document.querySelector('.wk-box').shadowRoot.querySelector('img'); return !!i && /^http:.*\\/chapter\\?path=OEBPS%2Fpic\\.png/.test(i.src) && i.complete && i.naturalWidth > 0 })()", view))
+  assert.ok(!(await run("document.querySelector('.wk-box').shadowRoot.innerHTML.includes('wkres:')", view)), 'no unresolved name of a resource is left')
   await shot('first-chapter')
 
   // The page turns by key, and the column the person is on moves.

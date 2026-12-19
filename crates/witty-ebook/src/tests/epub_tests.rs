@@ -305,6 +305,30 @@ fn an_epub_3_without_an_ncx_has_its_contents_from_the_navigation_document() {
 }
 
 #[test]
+fn the_navigation_document_is_used_before_the_ncx() {
+    let container = br#"<?xml version="1.0"?><container><rootfiles><rootfile full-path="OEBPS/package.opf"/></rootfiles></container>"#;
+    let opf = br#"<?xml version="1.0"?><package version="3.0" xmlns="http://www.idpf.org/2007/opf"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>Both</dc:title></metadata><manifest><item id="ncx" href="toc.ncx" media-type="application/x-dtbncx+xml"/><item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/><item id="a" href="a.xhtml" media-type="application/xhtml+xml"/><item id="b" href="b.xhtml" media-type="application/xhtml+xml"/></manifest><spine toc="ncx"><itemref idref="a"/><itemref idref="b"/></spine></package>"#;
+    let ncx = br#"<?xml version="1.0"?><ncx xmlns="http://www.daisy.org/z3986/2005/ncx/"><navMap><navPoint id="x"><navLabel><text>From the old list</text></navLabel><content src="a.xhtml"/></navPoint></navMap></ncx>"#;
+    let nav = br#"<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops"><body><nav epub:type="toc"><ol><li><a href="a.xhtml">Part one</a><ol><li><a href="b.xhtml">Part two</a></li></ol></li></ol></nav></body></html>"#;
+    let zip = zip_of(
+        &[
+            ("META-INF/container.xml", container),
+            ("OEBPS/package.opf", opf),
+            ("OEBPS/toc.ncx", ncx),
+            ("OEBPS/nav.xhtml", nav),
+            ("OEBPS/a.xhtml", b"<html><body><p>A.</p></body></html>"),
+            ("OEBPS/b.xhtml", b"<html><body><p>B.</p></body></html>"),
+        ],
+        true,
+    );
+    let toc = Book::open_bytes(zip, Format::Epub).unwrap().info().toc;
+    assert_eq!(toc.len(), 1, "{toc:?}");
+    assert_eq!(toc[0].title, "Part one");
+    assert_eq!(toc[0].children.len(), 1);
+    assert_eq!((toc[0].children[0].title.as_str(), toc[0].children[0].path.as_str()), ("Part two", "OEBPS/b.xhtml"));
+}
+
+#[test]
 fn a_book_with_neither_ncx_nor_navigation_document_has_a_spine_and_no_contents() {
     let book = Book::open_bytes(minimal_epub(b"<html><body><p>Some words.</p></body></html>", true), Format::Epub).unwrap();
     let info = book.info();

@@ -278,10 +278,12 @@ export default function EpubReader() {
     const d = doc()
     if (!d) return
     if (paged) {
-      d.el.scrollLeft = pg * geometry().step
-      if (animate && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-        pageEl.current?.animate([{ opacity: 0.55, transform: `translateX(${animate * 18}px)` }, { opacity: 1, transform: 'none' }], { duration: 170, easing: 'ease-out' })
-      }
+      // A turn slides to the next page (the browser's own smooth scroll, which a later turn takes over); a jump, or a person
+      // who asks for less motion, goes at once.
+      const left = pg * geometry().step
+      const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      if (animate && !calm) d.el.scrollTo({ left, behavior: 'smooth' })
+      else d.el.scrollLeft = left
     }
     setPage(pg)
     setTick((t) => t + 1)

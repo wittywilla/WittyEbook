@@ -516,26 +516,25 @@ impl Epub {
         if spine.is_empty() {
             return Err(Error::NoText);
         }
-        // Contents: the EPUB 2 NCX (most books, EPUB 3 included, still ship one).
+        // Contents: an EPUB 3 book's navigation document (its `toc` list, nested), else the EPUB 2 NCX.
         let mut toc = Vec::new();
-        if let Some(ncx) = by_id.get(opf.toc_id.as_str()).filter(|h| !h.is_empty()) {
-            let ncx_path = resolve(ncx);
-            if let Some(ni) = Self::lookup(&zip, &ncx_path) {
-                if let Ok(b) = zip.read(src, ni, MAX_META) {
-                    toc = parse_ncx(&b, &dir_of(&ncx_path));
-                }
+        let nav = opf.manifest.iter().find(|(_, h, p)| !h.is_empty() && p.split_whitespace().any(|t| t == "nav"));
+        if let Some((_, h, _)) = nav {
+            let nav_path = resolve(h);
+            if let Some(ni) = Self::lookup(&zip, &nav_path)
+                && let Ok(b) = zip.read(src, ni, MAX_META)
+            {
+                toc = parse_nav(&b, &dir_of(&nav_path));
             }
         }
-        // EPUB 3 books may have no NCX: the navigation document is the contents.
-        if toc.is_empty() {
-            let nav = opf.manifest.iter().find(|(_, h, p)| !h.is_empty() && p.split_whitespace().any(|t| t == "nav"));
-            if let Some((_, h, _)) = nav {
-                let nav_path = resolve(h);
-                if let Some(ni) = Self::lookup(&zip, &nav_path) {
-                    if let Ok(b) = zip.read(src, ni, MAX_META) {
-                        toc = parse_nav(&b, &dir_of(&nav_path));
-                    }
-                }
+        if toc.is_empty()
+            && let Some(ncx) = by_id.get(opf.toc_id.as_str()).filter(|h| !h.is_empty())
+        {
+            let ncx_path = resolve(ncx);
+            if let Some(ni) = Self::lookup(&zip, &ncx_path)
+                && let Ok(b) = zip.read(src, ni, MAX_META)
+            {
+                toc = parse_ncx(&b, &dir_of(&ncx_path));
             }
         }
         // The cover: the item marked `cover-image`, or the one a `cover` meta names.

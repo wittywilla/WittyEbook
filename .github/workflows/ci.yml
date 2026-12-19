@@ -19,3 +19,23 @@ jobs:
     permissions:
       contents: read
     uses: wittywilla/WittyModule/.github/workflows/module-ci.yml@sdk/witty-0.10
+
+  # The reader view in a real headless Chrome (muted), reading a made-up book: npm run browser.
+  browser:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - name: Reader view in headless Chrome
+        env:
+          CHROME: /usr/bin/google-chrome
+        run: npm run browser
