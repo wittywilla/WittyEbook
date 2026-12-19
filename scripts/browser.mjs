@@ -62,7 +62,8 @@ try {
   server = createServer(fixtures(module)).listen(0, '127.0.0.1')
   await new Promise((ok) => server.on('listening', ok))
   const page = `http://127.0.0.1:${server.address().port}/`
-  const browser = start(chrome, ['--headless=new', '--mute-audio', '--no-first-run', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--window-size=1280,900', 'about:blank'])
+  const extra = [...(process.env.CI ? ['--no-sandbox'] : []), ...(process.env.CHROME_FLAGS ?? '').split(' ').filter(Boolean)]
+  const browser = start(chrome, ['--headless=new', '--mute-audio', '--no-first-run', ...extra, '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--window-size=1280,900', 'about:blank'])
   const ws = new WebSocket(await line(browser.stderr, /(ws:\S+)/))
   await new Promise((ok, no) => {
     ws.onopen = ok
