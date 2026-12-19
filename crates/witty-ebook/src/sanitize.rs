@@ -277,25 +277,22 @@ fn remember(tag: &str, attrs: &[Attr<'_>], env: &mut dyn Env, ans: &mut Answers,
             let t = href.trim();
             let low = t.to_ascii_lowercase();
             let web = low.starts_with("http://") || low.starts_with("https://") || low.starts_with("mailto:");
-            if !web
-                && !(anchors && href.starts_with('#'))
-                && !t.is_empty()
-                && !has_scheme(t)
-                && !t.starts_with("//")
-                && t.len() < 1000
-                && !ans.links.contains_key(&href)
-            {
-                let a = env.link(t);
-                ans.links.insert(href, a);
+            let own = anchors && href.starts_with('#');
+            let unusable = web || own || t.is_empty() || has_scheme(t) || t.starts_with("//") || t.len() >= 1000;
+            if !unusable {
+                if let std::collections::hash_map::Entry::Vacant(v) = ans.links.entry(href) {
+                    let a = env.link(t);
+                    v.insert(a);
+                }
             }
         }
         _ => {}
     }
     if rich {
         if let Some(st) = get("style").filter(|s| s.len() < 4000) {
-            if !ans.styles.contains_key(&st) {
-                let a = env.style_attr(&st).filter(|c| !c.is_empty());
-                ans.styles.insert(st, a);
+            if let std::collections::hash_map::Entry::Vacant(v) = ans.styles.entry(st) {
+                let a = env.style_attr(v.key()).filter(|c| !c.is_empty());
+                v.insert(a);
             }
         }
     }
@@ -425,13 +422,10 @@ fn finish_tags(html: &str, ans: &Answers) -> String {
             let has_src = tag.contains(" src=\"");
             if !has_src {
                 let rec = tag.split(" recindex=\"").nth(1).and_then(|r| r.split('"').next());
-                match rec.and_then(|r| ans.images.get(&format!("recindex:{r}"))).cloned().flatten() {
-                    Some(s) => {
-                        let mut t = tag.replacen(" recindex=\"", " data-r=\"", 1);
-                        t = t.replacen("<img", &format!("<img src=\"{}\"", html_escape::encode_double_quoted_attribute(&s)), 1);
-                        out.push_str(&strip_attr(&t, " data-r=\""));
-                    }
-                    None => {}
+                if let Some(s) = rec.and_then(|r| ans.images.get(&format!("recindex:{r}"))).cloned().flatten() {
+                    let mut t = tag.replacen(" recindex=\"", " data-r=\"", 1);
+                    t = t.replacen("<img", &format!("<img src=\"{}\"", html_escape::encode_double_quoted_attribute(&s)), 1);
+                    out.push_str(&strip_attr(&t, " data-r=\""));
                 }
             } else {
                 out.push_str(&strip_attr(tag, " recindex=\""));
