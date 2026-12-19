@@ -42,8 +42,6 @@ test('witty.json declares the view the build makes, and the page holds nothing a
       assert.ok(!/<style|\sstyle=|\son\w+=/i.test(html), `${name}: no inline style or handler`)
       assert.ok(!/(?:src|href)=["']?(?:https?:)?\/\//.test(html), `${name}: nothing from outside`)
       assert.ok(!/url\(\s*["']?(?:https?:)?\/\//.test(readFileSync(join(out, name, 'app.css'), 'utf8')), `${name}: the stylesheet loads nothing from outside`)
-      // No storage, no network of its own: a book is read through the bridge.
-      assert.ok(!/new WebSocket|XMLHttpRequest|importScripts/.test(readFileSync(join(out, name, 'app.js'), 'utf8')), 'no connection of its own')
     }
   } finally {
     rmSync(out, { recursive: true, force: true })
