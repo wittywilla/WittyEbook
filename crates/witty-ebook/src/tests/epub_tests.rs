@@ -251,3 +251,80 @@ fn errors_have_stable_codes_and_no_book_text() {
         assert!(!e.to_string().is_empty());
     }
 }
+
+/// A made-up EPUB 3 of two chapters: no NCX, a navigation document, a cover, and a series.
+fn epub3(cover_by_meta: bool) -> Vec<u8> {
+    let container = br#"<?xml version="1.0"?><container><rootfiles><rootfile full-path="OEBPS/package.opf"/></rootfiles></container>"#;
+    let cover_item = if cover_by_meta {
+        r#"<item id="img" href="art/front.png" media-type="image/png"/>"#
+    } else {
+        r#"<item id="img" href="art/front.png" media-type="image/png" properties="cover-image"/>"#
+    };
+    let cover_meta = if cover_by_meta { r#"<meta name="cover" content="img"/>"# } else { "" };
+    let opf = format!(
+        r##"<?xml version="1.0"?><package version="3.0" xmlns="http://www.idpf.org/2007/opf"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>Three</dc:title><dc:creator>Some One</dc:creator><dc:language>en</dc:language><dc:description> A made-up tale. </dc:description><dc:date>2019-05-01T00:00:00Z</dc:date><meta property="belongs-to-collection" id="s">A Made Series</meta><meta refines="#s" property="group-position">2</meta>{cover_meta}</metadata><manifest><item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>{cover_item}<item id="c1" href="text/one.xhtml" media-type="application/xhtml+xml"/><item id="c2" href="text/two.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="c1"/><itemref idref="c2"/></spine></package>"##
+    );
+    let nav = r##"<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops"><body><nav epub:type="landmarks"><ol><li><a href="text/two.xhtml">Elsewhere</a></li></ol></nav><nav epub:type="toc" id="toc"><h1>Contents</h1><ol><li><a href="text/one.xhtml">One</a><ol><li><a href="text/one.xhtml#s">Sec <i>A</i></a></li></ol></li><li><span>Part</span><ol><li><a href="text/two.xhtml">Two &amp; more</a></li></ol></li></ol></nav></body></html>"##;
+    let png = png();
+    zip_of(
+        &[
+            ("META-INF/container.xml", container),
+            ("OEBPS/package.opf", opf.as_bytes()),
+            ("OEBPS/nav.xhtml", nav.as_bytes()),
+            ("OEBPS/text/one.xhtml", b"<html><body><h1 id=\"s\">One</h1><p>First words.</p></body></html>"),
+            ("OEBPS/text/two.xhtml", b"<html><body><p>Second words.</p></body></html>"),
+            ("OEBPS/art/front.png", &png),
+        ],
+        true,
+    )
+}
+
+#[test]
+fn an_epub_3_without_an_ncx_has_its_contents_from_the_navigation_document() {
+    let book = Book::open_bytes(epub3(false), Format::Epub).unwrap();
+    let toc = book.info().toc;
+    // Only the `toc` navigation counts (not the landmarks), and a heading with no link passes its entries up.
+    assert_eq!(toc.len(), 2, "{toc:?}");
+    assert_eq!((toc[0].title.as_str(), toc[0].path.as_str()), ("One", "OEBPS/text/one.xhtml"));
+    assert_eq!(toc[0].children.len(), 1);
+    assert_eq!((toc[0].children[0].title.as_str(), toc[0].children[0].path.as_str()), ("Sec A", "OEBPS/text/one.xhtml#s"));
+    assert_eq!((toc[1].title.as_str(), toc[1].path.as_str()), ("Two & more", "OEBPS/text/two.xhtml"));
+    // Every path is one the reader can open.
+    for e in [&toc[0], &toc[1]] {
+        assert!(book.chapter(&e.path).is_ok());
+    }
+}
+
+#[test]
+fn a_book_with_neither_ncx_nor_navigation_document_has_a_spine_and_no_contents() {
+    let book = Book::open_bytes(minimal_epub(b"<html><body><p>Some words.</p></body></html>", true), Format::Epub).unwrap();
+    let info = book.info();
+    assert_eq!(info.spine, vec!["c.xhtml"]);
+    assert!(info.toc.is_empty());
+}
+
+#[test]
+fn an_epub_says_its_series_description_year_and_cover() {
+    for by_meta in [false, true] {
+        let book = Book::open_bytes(epub3(by_meta), Format::Epub).unwrap();
+        let info = book.info();
+        assert_eq!(info.description, "A made-up tale.");
+        assert_eq!((info.series.as_str(), info.series_index.as_str()), ("A Made Series", "2"));
+        assert_eq!(info.date, "2019-05-01T00:00:00Z");
+        assert_eq!(info.year(), Some(2019));
+        let cover = book.cover(2 << 20).expect("a cover");
+        assert_eq!((cover.mime, cover.data), ("image/png", png()), "by meta: {by_meta}");
+        // Over the limit it is left out rather than cut.
+        assert!(book.cover(10).is_none());
+    }
+    // A book with no cover has none.
+    assert!(Book::open_bytes(sample_epub(), Format::Epub).unwrap().cover(2 << 20).is_none());
+}
+
+#[test]
+fn years_are_read_only_from_four_digits() {
+    let year = |d: &str| crate::Info { date: d.into(), ..Default::default() }.year();
+    assert_eq!(year("2001"), Some(2001));
+    assert_eq!(year(" 1999-12-31 "), Some(1999));
+    assert_eq!((year(""), year("99"), year("12345"), year("abcd"), year("0999")), (None, None, None, None, None));
+}

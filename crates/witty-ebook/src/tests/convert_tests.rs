@@ -244,3 +244,29 @@ fn doc_with_a_bad_container_is_damage() {
     assert!(convert(&d, Format::Doc).is_err());
     assert_eq!(convert(b"PK\x03\x04", Format::Docx).unwrap_err(), Error::NotABook);
 }
+
+#[test]
+fn converted_books_give_their_cover_and_details() {
+    let src = format!(
+        r##"<?xml version="1.0" encoding="UTF-8"?><FictionBook xmlns="http://www.gribuser.ru/xml/fictionbook/2.0" xmlns:l="http://www.w3.org/1999/xlink"><description><title-info><author><first-name>A.</first-name><last-name>Writer</last-name></author><book-title>Tale</book-title><annotation><p>About it</p></annotation><lang>en</lang><coverpage><image l:href="#c.png"/></coverpage></title-info></description><body><section><title><p>One</p></title><p>First.</p></section></body><binary id="c.png" content-type="image/png">{PNG_B64}</binary></FictionBook>"##
+    );
+    let book = Book::open_bytes(src.into_bytes(), Format::Fb2).unwrap();
+    let info = book.info();
+    assert_eq!((info.title.as_str(), info.author.as_str(), info.language.as_str()), ("Tale", "A. Writer", "en"));
+    assert!(info.description.contains("About it"));
+    let cover = book.cover(1 << 20).expect("the cover page");
+    assert_eq!((cover.mime, cover.data), ("image/png", png()));
+    assert!(book.cover(5).is_none(), "over the limit it is left out");
+    // A Word file's thumbnail is its cover; a plain text book has none.
+    let thumb: Vec<u8> = [&b"\xFF\xD8\xFF\xE0"[..], &[1u8; 40][..]].concat();
+    let docx = zip_of(
+        &[
+            ("word/document.xml", br#"<w:document xmlns:w="w"><w:body><w:p><w:r><w:t>Hi there</w:t></w:r></w:p></w:body></w:document>"#),
+            ("docProps/thumbnail.jpeg", &thumb),
+        ],
+        false,
+    );
+    let book = Book::open_bytes(docx, Format::Docx).unwrap();
+    assert_eq!(book.cover(1 << 20).map(|c| (c.mime, c.data)), Some(("image/jpeg", thumb)));
+    assert!(Book::open_bytes(b"Plain words.".to_vec(), Format::Txt).unwrap().cover(1 << 20).is_none());
+}

@@ -31,6 +31,12 @@ pub(crate) struct Epub {
     pub title: String,
     pub author: String,
     pub language: String,
+    pub description: String,
+    pub date: String,
+    pub series: String,
+    pub series_index: String,
+    /// The archive path of the cover picture ("" when the package names none).
+    pub cover: String,
 }
 
 #[derive(Default)]
@@ -38,8 +44,14 @@ struct Opf {
     titles: Vec<String>,
     creators: Vec<String>,
     language: String,
-    /// id, href
-    manifest: Vec<(String, String)>,
+    description: String,
+    date: String,
+    series: String,
+    series_index: String,
+    /// The id a `<meta name="cover">` names.
+    cover_meta: String,
+    /// id, href, properties
+    manifest: Vec<(String, String, String)>,
     toc_id: String,
     /// idref, linear
     itemrefs: Vec<(String, String)>,
@@ -78,11 +90,31 @@ fn parse_opf(raw: &[u8]) -> Opf {
                         "title" => capture = Some(("title", String::new())),
                         "creator" => capture = Some(("creator", String::new())),
                         "language" => capture = Some(("language", String::new())),
+                        "description" => capture = Some(("description", String::new())),
+                        "date" => capture = Some(("date", String::new())),
+                        "meta" => {
+                            let content = attr_local(&attrs, "content").unwrap_or_default();
+                            match attr_local(&attrs, "name").unwrap_or_default().as_str() {
+                                "cover" => opf.cover_meta = content.trim().to_string(),
+                                "calibre:series" if opf.series.is_empty() => opf.series = content.trim().to_string(),
+                                "calibre:series_index" if opf.series_index.is_empty() => opf.series_index = content.trim().to_string(),
+                                _ => {}
+                            }
+                            match attr_local(&attrs, "property").unwrap_or_default().as_str() {
+                                "belongs-to-collection" => capture = Some(("series", String::new())),
+                                "group-position" => capture = Some(("series_index", String::new())),
+                                _ => {}
+                            }
+                        }
                         _ => {}
                     }
                 } else if depth == 2 && stack[1] == "manifest" && n == "item" {
                     if opf.manifest.len() < MAX_ZIP_ENTRIES {
-                        opf.manifest.push((attr_local(&attrs, "id").unwrap_or_default(), attr_local(&attrs, "href").unwrap_or_default()));
+                        opf.manifest.push((
+                            attr_local(&attrs, "id").unwrap_or_default(),
+                            attr_local(&attrs, "href").unwrap_or_default(),
+                            attr_local(&attrs, "properties").unwrap_or_default(),
+                        ));
                     }
                 } else if depth == 1 && n == "spine" {
                     opf.toc_id = attr_local(&attrs, "toc").unwrap_or_default();
@@ -129,12 +161,18 @@ fn parse_opf(raw: &[u8]) -> Opf {
 }
 
 fn finish_capture(opf: &mut Opf, kind: &str, v: String) {
+    let v = v.trim().to_string();
     match kind {
         "title" => opf.titles.push(v),
         "creator" => opf.creators.push(v),
+        "description" if opf.description.is_empty() => opf.description = v,
+        "date" if opf.date.is_empty() => opf.date = v,
+        "series" if opf.series.is_empty() => opf.series = v,
+        "series_index" if opf.series_index.is_empty() => opf.series_index = v,
+        "description" | "date" | "series" | "series_index" => {}
         _ => {
             if opf.language.is_empty() {
-                opf.language = v.trim().to_string();
+                opf.language = v;
             }
         }
     }
@@ -216,6 +254,117 @@ fn close_point(open: &mut Vec<Option<TocEntry>>, roots: &mut Vec<TocEntry>) {
         Some(Some(parent)) => parent.children.push(e),
         Some(None) => {}
         None => roots.push(e),
+    }
+}
+
+/// The contents of an EPUB 3 navigation document: the list in its `toc` navigation (or, with none
+/// marked, its first), nested three levels deep. Entries with no address are dropped and their
+/// children move up.
+fn parse_nav(raw: &[u8], base: &str) -> Vec<TocEntry> {
+    let text = xml_text_of(raw);
+    let mut open: Vec<Option<TocEntry>> = Vec::new();
+    let mut roots: Vec<TocEntry> = Vec::new();
+    // Inside the navigation that is wanted, and the one that is, once found.
+    let (mut inside, mut found) = (false, false);
+    // The element whose text is the title of the entry being built.
+    let mut title_in: Option<String> = None;
+    let mut total = 0usize;
+    for t in Lexer::new(&text, false) {
+        match t {
+            Tok::Start { name, attrs, self_closing } => {
+                let n = local(name).to_ascii_lowercase();
+                if n == "nav" && !found && !inside {
+                    let kind = attr_local(&attrs, "type").unwrap_or_default();
+                    let toc = kind.split_whitespace().any(|k| k == "toc") || kind.is_empty();
+                    if toc && !self_closing {
+                        inside = true;
+                    }
+                } else if inside {
+                    match n.as_str() {
+                        "li" if !self_closing => {
+                            let keep = open.len() < MAX_TOC_DEPTH && total < MAX_TOC_ENTRIES;
+                            if keep {
+                                total += 1;
+                            }
+                            open.push(keep.then(|| TocEntry { title: String::new(), path: String::new(), children: Vec::new() }));
+                        }
+                        "a" | "span" if title_in.is_none() => {
+                            if let Some(Some(e)) = open.last_mut() {
+                                if e.title.is_empty() {
+                                    if n == "a" && e.path.is_empty() {
+                                        if let Some(h) = attr_local(&attrs, "href") {
+                                            e.path = href_path(base, &h);
+                                        }
+                                    }
+                                    if !self_closing {
+                                        title_in = Some(n.clone());
+                                    }
+                                }
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+            }
+            Tok::End { name } => {
+                let n = local(name).to_ascii_lowercase();
+                if inside && n == "nav" {
+                    inside = false;
+                    found = true;
+                    continue;
+                }
+                if inside {
+                    match n.as_str() {
+                        "li" => close_nav_point(&mut open, &mut roots),
+                        "a" | "span" if title_in.as_deref() == Some(n.as_str()) => {
+                            title_in = None;
+                            if let Some(Some(e)) = open.last_mut() {
+                                e.title = e.title.split_whitespace().collect::<Vec<_>>().join(" ");
+                                if e.title.is_empty() {
+                                    // An empty link names nothing; a later one may.
+                                    e.path.clear();
+                                }
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+            }
+            Tok::Text(r) => {
+                if title_in.is_some() {
+                    if let Some(Some(e)) = open.last_mut() {
+                        if e.title.len() < 1000 {
+                            e.title.push_str(&unescape(r));
+                        }
+                    }
+                }
+            }
+            Tok::CData(_) => {}
+        }
+        if found {
+            break;
+        }
+    }
+    while !open.is_empty() {
+        close_nav_point(&mut open, &mut roots);
+    }
+    roots
+}
+
+/// Ends a list item of a navigation document: an entry with no address passes its children up.
+fn close_nav_point(open: &mut Vec<Option<TocEntry>>, roots: &mut Vec<TocEntry>) {
+    let Some(done) = open.pop() else { return };
+    let Some(mut e) = done else { return };
+    e.title = e.title.trim().to_string();
+    let target: &mut Vec<TocEntry> = match open.last_mut() {
+        Some(Some(parent)) => &mut parent.children,
+        Some(None) => return,
+        None => roots,
+    };
+    if e.path.is_empty() {
+        target.append(&mut e.children);
+    } else {
+        target.push(e);
     }
 }
 
@@ -356,7 +505,7 @@ impl Epub {
         let oi = Self::lookup(&zip, &opf_path).ok_or(Error::NotABook)?;
         let opf = parse_opf(&zip.read(src, oi, MAX_META)?);
         let base = dir_of(&opf_path);
-        let by_id: HashMap<&str, &str> = opf.manifest.iter().map(|(i, h)| (i.as_str(), h.as_str())).collect();
+        let by_id: HashMap<&str, &str> = opf.manifest.iter().map(|(i, h, _)| (i.as_str(), h.as_str())).collect();
         let resolve = |href: &str| -> String {
             let p = href.split('#').next().unwrap_or("");
             join_path(&base, p)
@@ -382,6 +531,22 @@ impl Epub {
                 }
             }
         }
+        // EPUB 3 books may have no NCX: the navigation document is the contents.
+        if toc.is_empty() {
+            let nav = opf.manifest.iter().find(|(_, h, p)| !h.is_empty() && p.split_whitespace().any(|t| t == "nav"));
+            if let Some((_, h, _)) = nav {
+                let nav_path = resolve(h);
+                if let Some(ni) = Self::lookup(&zip, &nav_path) {
+                    if let Ok(b) = zip.read(src, ni, MAX_META) {
+                        toc = parse_nav(&b, &dir_of(&nav_path));
+                    }
+                }
+            }
+        }
+        // The cover: the item marked `cover-image`, or the one a `cover` meta names.
+        let marked = opf.manifest.iter().find(|(_, h, p)| !h.is_empty() && p.split_whitespace().any(|t| t == "cover-image")).map(|(_, h, _)| h.as_str());
+        let named = if opf.cover_meta.is_empty() { None } else { by_id.get(opf.cover_meta.as_str()).copied().filter(|h| !h.is_empty()) };
+        let cover = marked.or(named).map(&resolve).unwrap_or_default();
         Ok(Epub {
             zip,
             spine,
@@ -389,6 +554,11 @@ impl Epub {
             title: opf.titles.first().map(|t| t.trim().to_string()).unwrap_or_default(),
             author: opf.creators.first().map(|t| t.trim().to_string()).unwrap_or_default(),
             language: opf.language,
+            description: opf.description,
+            date: opf.date,
+            series: opf.series,
+            series_index: opf.series_index,
+            cover,
         })
     }
 
@@ -414,7 +584,23 @@ impl Epub {
             title: self.title.clone(),
             author: self.author.clone(),
             language: self.language.clone(),
+            description: self.description.clone(),
+            date: self.date.clone(),
+            series: self.series.clone(),
+            series_index: self.series_index.clone(),
         }
+    }
+
+    /// The cover picture, when the package names one and it is a picture a browser shows (not SVG)
+    /// of at most `max` bytes: its media type and bytes.
+    pub fn cover(&self, src: &dyn Source, max: usize) -> Option<(&'static str, Vec<u8>)> {
+        if self.cover.is_empty() {
+            return None;
+        }
+        let idx = self.entry(&self.cover)?;
+        let bytes = self.zip.read(src, idx, max).ok()?;
+        let (mime, _) = crate::util::image_type(&bytes)?;
+        Some((mime, bytes))
     }
 
     /// A chapter (or any other document of the book) as safe HTML: scripts, frames, objects, forms,
