@@ -25,10 +25,10 @@ pub fn fit(mime: &str, data: Vec<u8>) -> Option<(&'static str, Vec<u8>)> {
         "image/webp" => Some("image/webp"),
         _ => None,
     };
-    if let Some(m) = kept {
-        if data.len() <= MOST_COVER {
-            return Some((m, data));
-        }
+    if let Some(m) = kept
+        && data.len() <= MOST_COVER
+    {
+        return Some((m, data));
     }
     let img = if mime == "image/svg+xml" { draw_svg(&data)? } else { decode(&data)? };
     jpeg(img)

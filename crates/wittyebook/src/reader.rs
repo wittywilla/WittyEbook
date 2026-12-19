@@ -87,10 +87,10 @@ pub async fn document<H: Hosting>(books: &Books, host: &H, id: &str, path: &str)
     .await
     .map_err(Fail::failed)?
     .map_err(|e| Fail::of_book(&e))?;
-    if let Document::Html(h) = &found {
-        if h.len() > MOST_CHAPTER {
-            return Err(Fail::new(422, "locked", "this chapter is too large to show"));
-        }
+    if let Document::Html(h) = &found
+        && h.len() > MOST_CHAPTER
+    {
+        return Err(Fail::new(422, "locked", "this chapter is too large to show"));
     }
     Ok(found)
 }

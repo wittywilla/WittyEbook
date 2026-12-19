@@ -13,7 +13,6 @@ use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use witty::module::{Describe, Described, Identified, Identify};
 
-pub use crate::cover::MOST_COVER;
 
 /// The most a description is kept to, in characters.
 const MOST_DESCRIPTION: usize = 2000;

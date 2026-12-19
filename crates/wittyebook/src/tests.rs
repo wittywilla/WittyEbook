@@ -798,14 +798,14 @@ async fn a_cover_becomes_the_poster() {
         assert_eq!(scan::cover(&books, &host, id).await.unwrap(), scan::Cover::Set, "{name}");
     }
     let noise = noise_png(1500);
-    assert!(noise.len() > scan::MOST_COVER, "the picture is over 2 MB: {}", noise.len());
+    assert!(noise.len() > crate::cover::MOST_COVER, "the picture is over 2 MB: {}", noise.len());
     host.add("n", "book", "noise.epub", "N", epub_with_cover("noise", noise));
     assert_eq!(scan::cover(&books, &host, "n").await.unwrap(), scan::Cover::Set);
     {
         let w = host.0.lock().unwrap();
         for (id, mime, len) in w.posters.iter().filter(|p| ["g", "b", "v", "n"].contains(&p.0.as_str())).map(|p| (&p.0, &p.1, p.2)) {
             assert_eq!(mime, "image/jpeg", "{id}");
-            assert!(len <= scan::MOST_COVER && len > 100, "{id}: {len}");
+            assert!(len <= crate::cover::MOST_COVER && len > 100, "{id}: {len}");
         }
     }
     // An administrator's picture is kept; and a server that doesn't let the module set it (the
