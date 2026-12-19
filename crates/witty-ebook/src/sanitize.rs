@@ -280,7 +280,7 @@ fn remember(tag: &str, attrs: &[Attr<'_>], env: &mut dyn Env, ans: &mut Answers,
             let own = anchors && href.starts_with('#');
             let unusable = web || own || t.is_empty() || has_scheme(t) || t.starts_with("//") || t.len() >= 1000;
             if !unusable {
-                if let std::collections::hash_map::Entry::Vacant(v) = ans.links.entry(href) {
+                if let std::collections::hash_map::Entry::Vacant(v) = ans.links.entry(href.clone()) {
                     let a = env.link(t);
                     v.insert(a);
                 }
