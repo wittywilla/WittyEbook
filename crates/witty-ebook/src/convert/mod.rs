@@ -57,14 +57,16 @@ pub(crate) struct Conv {
     pub cover: String,
     image_bytes: usize,
     /// The folder the chapters' markup and the pictures were written to (see [`Conv::spill`]); they are not in memory then.
-    spilled: Option<std::path::PathBuf>,
+    spilled: Option<Folder>,
 }
 
-impl Drop for Conv {
+/// A folder that goes when this does.
+#[derive(Debug)]
+struct Folder(std::path::PathBuf);
+
+impl Drop for Folder {
     fn drop(&mut self) {
-        if let Some(d) = &self.spilled {
-            let _ = std::fs::remove_dir_all(d);
-        }
+        let _ = std::fs::remove_dir_all(&self.0);
     }
 }
 
@@ -74,7 +76,7 @@ impl Conv {
     pub fn spill(&mut self, dir: &std::path::Path) -> std::io::Result<()> {
         let _ = std::fs::remove_dir_all(dir);
         std::fs::create_dir_all(dir)?;
-        self.spilled = Some(dir.to_path_buf());
+        self.spilled = Some(Folder(dir.to_path_buf()));
         for (i, c) in self.chapters.iter_mut().enumerate() {
             std::fs::write(dir.join(format!("c{i:05}.html")), c.body.as_bytes())?;
             c.size = c.body.len();
@@ -104,7 +106,7 @@ impl Conv {
         let im = self.images.get(i)?;
         match &self.spilled {
             None => Some(std::borrow::Cow::Borrowed(&im.data)),
-            Some(d) => Some(std::borrow::Cow::Owned(std::fs::read(d.join(format!("i{i:05}.bin"))).ok()?)),
+            Some(Folder(d)) => Some(std::borrow::Cow::Owned(std::fs::read(d.join(format!("i{i:05}.bin"))).ok()?)),
         }
     }
 

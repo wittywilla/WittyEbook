@@ -340,43 +340,46 @@ pub(crate) fn sanitize(markup: &str, env: &mut dyn Env, max_out: usize) -> Strin
     b.link_rel(None);
     b.strip_comments(true);
     let filter_ans = ans.clone();
-    b.attribute_filter(move |tag, attr, value| -> Option<Cow<'static, str>> {
-        let v = value.trim();
-        match (tag, attr) {
-            ("a", "href") => {
-                let low = v.to_ascii_lowercase();
-                if low.starts_with("http://") || low.starts_with("https://") || low.starts_with("mailto:") {
-                    Some(Cow::Owned(v.to_owned()))
-                } else if anchors && value.starts_with('#') && value.len() < 200 {
-                    Some(Cow::Owned(value.to_owned()))
-                } else if rich {
-                    filter_ans.links.get(value).cloned().flatten().map(Cow::Owned)
-                } else {
-                    None
-                }
-            }
-            ("a", "name") => (anchors && !v.is_empty() && v.len() < 100).then(|| Cow::Owned(v.to_owned())),
-            ("img", "src") => filter_ans.images.get(value).cloned().flatten().map(Cow::Owned),
-            ("img", "recindex") => filter_ans.images.contains_key(&format!("recindex:{value}")).then(|| Cow::Owned(value.to_owned())),
-            ("img", "width" | "height") => (rich && digits(value, 5)).then(|| Cow::Owned(value.to_owned())),
-            (_, "colspan" | "rowspan") => digits(value, 3).then(|| Cow::Owned(value.to_owned())),
-            (_, "id") => (!value.is_empty() && value.len() < 100).then(|| Cow::Owned(value.to_owned())),
-            (_, "lang") => (!value.is_empty() && value.len() < 20).then(|| Cow::Owned(value.to_owned())),
-            (_, "epub:type" | "role") => {
-                (!v.is_empty() && v.len() < 200 && v.bytes().all(|c| c.is_ascii_alphanumeric() || matches!(c, b' ' | b'-' | b'_' | b':')))
-                    .then(|| Cow::Owned(v.to_owned()))
-            }
-            (_, "class") => (!v.is_empty() && value.len() < 300).then(|| Cow::Owned(v.to_owned())),
-            (_, "dir") => {
-                let d = v.to_ascii_lowercase();
-                matches!(d.as_str(), "ltr" | "rtl" | "auto").then(|| Cow::Owned(d))
-            }
-            (_, "style") => filter_ans.styles.get(value).cloned().flatten().map(Cow::Owned),
-            _ => Some(Cow::Owned(value.to_owned())),
-        }
-    });
+    b.attribute_filter(move |tag, attr, value| allow(&filter_ans, anchors, rich, tag, attr, value));
     let cleaned = b.clean(&markup[..n]).to_string();
     finish_tags(&cleaned, &ans)
+}
+
+/// What an attribute may be, and what it becomes: nothing leaves out the attribute.
+fn allow<'u>(filter_ans: &Answers, anchors: bool, rich: bool, tag: &str, attr: &str, value: &'u str) -> Option<Cow<'u, str>> {
+    let v = value.trim();
+    match (tag, attr) {
+        ("a", "href") => {
+            let low = v.to_ascii_lowercase();
+            if low.starts_with("http://") || low.starts_with("https://") || low.starts_with("mailto:") {
+                Some(Cow::Owned(v.to_owned()))
+            } else if anchors && value.starts_with('#') && value.len() < 200 {
+                Some(Cow::Owned(value.to_owned()))
+            } else if rich {
+                filter_ans.links.get(value).cloned().flatten().map(Cow::Owned)
+            } else {
+                None
+            }
+        }
+        ("a", "name") => (anchors && !v.is_empty() && v.len() < 100).then(|| Cow::Owned(v.to_owned())),
+        ("img", "src") => filter_ans.images.get(value).cloned().flatten().map(Cow::Owned),
+        ("img", "recindex") => filter_ans.images.contains_key(&format!("recindex:{value}")).then(|| Cow::Owned(value.to_owned())),
+        ("img", "width" | "height") => (rich && digits(value, 5)).then(|| Cow::Owned(value.to_owned())),
+        (_, "colspan" | "rowspan") => digits(value, 3).then(|| Cow::Owned(value.to_owned())),
+        (_, "id") => (!value.is_empty() && value.len() < 100).then(|| Cow::Owned(value.to_owned())),
+        (_, "lang") => (!value.is_empty() && value.len() < 20).then(|| Cow::Owned(value.to_owned())),
+        (_, "epub:type" | "role") => {
+            (!v.is_empty() && v.len() < 200 && v.bytes().all(|c| c.is_ascii_alphanumeric() || matches!(c, b' ' | b'-' | b'_' | b':')))
+                .then(|| Cow::Owned(v.to_owned()))
+        }
+        (_, "class") => (!v.is_empty() && value.len() < 300).then(|| Cow::Owned(v.to_owned())),
+        (_, "dir") => {
+            let d = v.to_ascii_lowercase();
+            matches!(d.as_str(), "ltr" | "rtl" | "auto").then(|| Cow::Owned(d))
+        }
+        (_, "style") => filter_ans.styles.get(value).cloned().flatten().map(Cow::Owned),
+        _ => Some(Cow::Owned(value.to_owned())),
+    }
 }
 
 /// The cleaned markup with what the cleaner can't do alone: a picture named only by `recindex` gets its `src`, a
