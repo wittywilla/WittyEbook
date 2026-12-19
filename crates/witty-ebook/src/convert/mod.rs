@@ -95,7 +95,7 @@ impl Conv {
         let c = self.chapters.get(i)?;
         match &self.spilled {
             None => Some(std::borrow::Cow::Borrowed(&c.body)),
-            Some(d) => {
+            Some(Folder(d)) => {
                 Some(std::borrow::Cow::Owned(String::from_utf8_lossy(&std::fs::read(d.join(format!("c{i:05}.html"))).ok()?).into_owned()))
             }
         }
