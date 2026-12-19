@@ -1,0 +1,30 @@
+[package]
+name = "wittyebook"
+description = "WittyEbook, a module for WittyMediaServer: reads books (EPUB and twelve other formats), notes, settings and definitions."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+bytes = "1"
+http-body-util = "0.1"
+rusqlite = { version = "0.37", features = ["bundled"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["macros", "rt", "sync"] }
+tracing = "0.1"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "bmp", "webp"] }
+resvg = { version = "0.45", default-features = false }
+ureq = { version = "3", default-features = false, features = ["rustls"] }
+witty = { git = "https://github.com/wittywilla/WittyModule", rev = "ac2013ed3f3ed406ed2718d278d5e81e1fc5fdd3" }
+witty-ink = { git = "https://github.com/wittywilla/WittyInk", rev = "8b5da944cd25ac7c0ba7ad0c0820423a804d4a1e" }
+witty-ebook = { path = "../witty-ebook" }
+
+[dev-dependencies]
+tempfile = "3"
+
+[lints]
+workspace = true
