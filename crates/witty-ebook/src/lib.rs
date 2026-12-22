@@ -32,6 +32,8 @@ mod error;
 #[cfg(feature = "library")]
 pub mod export;
 pub mod formats;
+#[cfg(feature = "store")]
+pub mod kept;
 pub mod limits;
 mod markup;
 #[cfg(feature = "store")]

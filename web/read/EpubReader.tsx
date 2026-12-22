@@ -17,7 +17,7 @@
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { centerline, cite, colorName, Define, exportNotes, Field, fill, HighlightEditor, hits, IconBack, IconBookmark, IconClose, IconContents, IconHandwriting, IconNext, IconNotes, IconPrev, IconSearch, IconSettings, IconSpeaker, IconStop, InkBar, InkDefs, InkStroke, loadInk, NotesPanel, outline, pointPressure, Range, saveInk, SelectionBar, settingBool, settingEnum, settingInt, laterSaver, Sheet, useAnnotations, useColorLabels, useHost, type Ann, type ReaderHost, type DrawTool, type InkPrefs, type Stroke } from '@wittywilla/wittyink'
+import { centerline, cite, colorName, Define, Field, fill, HighlightEditor, hits, IconBack, IconBookmark, IconClose, IconContents, IconHandwriting, IconNext, IconNotes, IconPrev, IconSearch, IconSettings, IconSpeaker, IconStop, InkBar, InkDefs, InkStroke, loadInk, NotesPanel, NotesFiles, outline, pointPressure, Range, saveInk, SelectionBar, settingBool, settingEnum, settingInt, laterSaver, Sheet, useAnnotations, useColorLabels, useHost, type Ann, type ReaderHost, type DrawTool, type InkPrefs, type Stroke } from '@wittywilla/wittyink'
 import './ebook.css'
 import { turnFor } from './turnKeys'
 import type { Finishing } from '../place'
@@ -897,8 +897,7 @@ export default function EpubReader() {
       {!bar && !panel && !inkMode && paged && <div className="epub-mini-progress" aria-hidden="true">{pct}%</div>}
 
       {panel && (
-        <Sheet title={panelTitle[panel]} onClose={() => setPanel(null)}
-          actions={panel === 'notes' && anns.length > 0 ? <button className="btn sm ghost" onClick={() => exportNotes(host, it, anns, labels, chapterName)} title="Save as Markdown">Export</button> : undefined}>
+        <Sheet title={panelTitle[panel]} onClose={() => setPanel(null)}>
           {panel === 'contents' && toc.map((t, i) => {
             const [file, anchor] = t.href.split('#')
             const c = spine.findIndex((s) => s === file)
@@ -908,8 +907,11 @@ export default function EpubReader() {
             return <button key={i} disabled={c < 0} className={'rd-list-item' + (on ? ' on' : '')} aria-current={on ? 'true' : undefined} onClick={() => { goChapter(c, { anchor }); setPanel(null) }}>{t.title}</button>
           })}
           {panel === 'notes' && (
-            <NotesPanel anns={anns} labels={labels} setLabel={setLabel} place={chapterName} remove={deleteAnn}
+            <>
+              <NotesPanel anns={anns} labels={labels} setLabel={setLabel} place={chapterName} remove={deleteAnn}
               open={(a) => { if (a.kind === 'highlight') goChapter(a.chapter, { quote: { quote: a.quote, prefix: a.prefix } }); else goChapter(a.chapter, { frac: a.pos - a.chapter }); setPanel(null) }} />
+              <NotesFiles it={it} anns={anns} labels={labels} heading={chapterName} reload={A.reload} />
+            </>
           )}
           {panel === 'search' && (
             <>
@@ -963,14 +965,14 @@ export default function EpubReader() {
       {sel && (
         <SelectionBar x={sel.x} y={sel.y} y2={sel.y2} quote={sel.quote} labels={labels} onHighlight={(c) => addHighlight(c)} onClose={() => setSel(null)}
           onNote={async () => { const s = sel; const a = await addHighlight('yellow'); if (a) setEdit({ ann: a, x: s.x, y: s.y2 ?? s.y + 20 }) }}
-          onDefine={host.define ? setDefine : undefined} onCite={() => void host.copy(cite(it, sel.quote, chapterName(chapter)))} onSearch={search}
+          onDefine={host.define ? setDefine : undefined} onCite={() => host.copy(cite(it, sel.quote, chapterName(chapter)))} onSearch={search}
           onRead={voices ? () => readAloud(sel.quote.trim().slice(0, 40)) : undefined} />
       )}
 
       {edit && (
         <HighlightEditor ann={edit.ann} x={edit.x} y={edit.y} labels={labels} onDone={() => setEdit(null)} onRemove={() => deleteAnn(edit.ann)}
           onColor={(c) => { A.update(edit.ann, { color: c }); setEdit({ ...edit, ann: { ...edit.ann, color: c } }) }} onNote={(note) => A.update(edit.ann, { note })}
-          onCite={() => void host.copy(cite(it, edit.ann.quote, chapterName(edit.ann.chapter)))} />
+          onCite={() => host.copy(cite(it, edit.ann.quote, chapterName(edit.ann.chapter)))} />
       )}
 
       {foot && (

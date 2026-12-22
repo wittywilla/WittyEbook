@@ -109,6 +109,21 @@ pub struct ClientHost {
     pub person: HostClient,
 }
 
+/// Other modules' shared features, called as the person who asked.
+pub struct Person<'a>(pub &'a HostClient);
+
+impl witty_ink::Features for Person<'_> {
+    type Error = witty::Problem;
+
+    async fn call(&self, name: &str, call: &str, body: &Value) -> Result<Value, witty::Problem> {
+        self.0.call_feature(name, call, body).await
+    }
+
+    fn absent(p: &witty::Problem) -> bool {
+        p.status == 404
+    }
+}
+
 impl ClientHost {
     async fn request(&self, f: &FileId, start: u64, len: u64) -> Result<witty::web::Response, witty::Problem> {
         let mut h = HeaderMap::new();
@@ -202,11 +217,11 @@ impl Hosting for ClientHost {
     }
 
     async fn ink_fetch(&self) -> Option<BTreeMap<String, Value>> {
-        witty_ink::fetch(&self.person).await
+        witty_ink::fetch(&Person(&self.person)).await
     }
 
     async fn ink_store(&self, values: BTreeMap<String, Value>) -> Result<Option<BTreeMap<String, Value>>, Fail> {
-        witty_ink::store(&self.person, &values).await.map_err(|p| Fail::from_host(&p))
+        witty_ink::store(&Person(&self.person), &values).await.map_err(|p| Fail::from_host(&p))
     }
 }
 

@@ -9,7 +9,7 @@
   "status": "beta",
   "api": "7",
   "server": ">=0.10.0-alpha <0.11.0",
-  "summary": "A reader for books: EPUB, MOBI, AZW, AZW3, PDB, FictionBook, Word, OpenDocument, RTF, Markdown, web pages and text, with notes, handwriting and definitions.",
+  "summary": "A reader for books: EPUB, MOBI, AZW, AZW3, PDB, FictionBook, DOCX, DOC, OpenDocument, RTF, Markdown, web pages and text, with notes, handwriting and definitions.",
   "description": "docs/description.md",
   "categories": [
     "books"
@@ -55,6 +55,13 @@
       ],
       "optional": true,
       "why": "Looks up a word a person selects in a free online dictionary. Only the word is sent, and only to this address."
+    },
+    {
+      "capability": "features.provide",
+      "features": [
+        "notes.ebook"
+      ],
+      "why": "Gives WittyInk a person's own notes in books when that person opens the page of all their notes, saves them or brings them back from a file."
     }
   ],
   "processes": {
@@ -197,5 +204,14 @@
     "documents": [
       "screens.json"
     ]
-  }
+  },
+  "provides": [
+    {
+      "name": "notes.ebook",
+      "version": "1.0.0",
+      "contract": "schemas/notes.ebook.json",
+      "process": "main",
+      "label": "Your notes in books"
+    }
+  ]
 }

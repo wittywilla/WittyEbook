@@ -14,13 +14,14 @@ http-body-util = "0.1"
 rusqlite = { version = "0.37", features = ["bundled"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+sha2 = "0.10"
 tokio = { version = "1", features = ["macros", "rt", "sync"] }
 tracing = "0.1"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "bmp", "webp"] }
 resvg = { version = "0.45", default-features = false }
 ureq = { version = "3", default-features = false, features = ["rustls"] }
-witty = { git = "https://github.com/wittywilla/WittyModule", rev = "1a48f7a96185fcec5dd194e1b4852981763abf12" }
-witty-ink = { git = "https://github.com/wittywilla/WittyInk", rev = "2277d81348c891a4e83db88604fc78ada1eb03a6" }
+witty = { git = "https://github.com/wittywilla/WittyMediaSDK", rev = "34772969b8f5627f186ce9a20e5abcaf39593c90" }
+witty-ink = { git = "https://github.com/wittywilla/WittyInk", rev = "88174ae5f6557ee1f3c6462cfdf225af481a9fba" }
 witty-ebook = { path = "../witty-ebook", features = ["store"] }
 
 [dev-dependencies]

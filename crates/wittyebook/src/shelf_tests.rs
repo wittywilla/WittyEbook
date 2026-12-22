@@ -237,3 +237,21 @@ fn a_description_is_cut_at_its_sentences() {
     assert_eq!(passages("", 10), Vec::<String>::new());
     assert!(passages(&"word ".repeat(300), 50).iter().all(|p| p.chars().count() <= 50));
 }
+
+/// What is exported and taken in holds only books the person may open now.
+#[tokio::test(flavor = "current_thread")]
+async fn export_and_import_keep_to_the_books_the_person_may_open() {
+    let w = world();
+    let host = three();
+    let db = w.state.db().unwrap();
+    let mark = |quote: &str| witty_ink::notes::Note { kind: "highlight".into(), quote: quote.into(), ..Default::default() };
+    db.add_new("1", "a1", vec![mark("seen")]).unwrap();
+    db.add_new("1", "gone", vec![mark("hidden")]).unwrap();
+    let doc = crate::files::export_kept(&db, &host, "1").await.unwrap();
+    assert!(doc["items"].get("a1").is_some() && doc["items"].get("gone").is_none(), "{doc}");
+
+    let forged = json!({"items": {"gone": {"notes": [{"kind": "highlight", "quote": "new"}]}}});
+    let said = crate::files::import_kept(&db, &host, "1", forged.to_string().as_bytes()).await.unwrap();
+    assert_eq!(said["taken"], 0);
+    assert_eq!(db.ink_notes("1", "gone").unwrap().len(), 1);
+}

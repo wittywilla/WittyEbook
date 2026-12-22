@@ -8,6 +8,7 @@
 use crate::formats;
 use crate::model::Fail;
 use crate::state::State;
+use crate::store::Db;
 
 /// The module's id: its fields, sources, commands and pages begin with it.
 pub const MODULE: &str = "wittyebook";
@@ -52,4 +53,9 @@ pub fn remove_mark(state: &State, user: &str, item: &str, id: i64) -> Result<(),
 /// What a chapter or page is called when it has no name.
 pub fn chapter_words(chapter: i64) -> String {
     format!("Chapter {}", chapter + 1)
+}
+
+/// Removes one of the person's notes, given the database.
+pub fn remove_note(db: &Db, user: &str, item: &str, id: i64) -> Result<(), Fail> {
+    Ok(db.delete(user, item, id)?)
 }

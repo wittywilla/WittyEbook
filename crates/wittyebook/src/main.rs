@@ -24,6 +24,7 @@
 mod books;
 mod cover;
 mod define;
+mod files;
 mod host;
 mod model;
 mod notes;
@@ -42,7 +43,9 @@ mod this;
 // Reading, the data model and its storage are the core crate's; the module is what stands between it and the server.
 pub(crate) use witty_ebook::{export, formats, places, shelf, store};
 
+use model::Fail;
 use routes::App;
+use serde_json::Value;
 use std::sync::Arc;
 use witty::{
     Cx, Module, Problem, events,
@@ -72,13 +75,60 @@ async fn uninstall(app: Arc<App>, u: Uninstall) -> Result<(), Problem> {
     app.state.uninstall(u.remove_data).map_err(|e| Problem::new(500, "EBOOK500", "WittyEbook couldn't remove its data", e.to_string()))
 }
 
+/// The person behind a call of the shared feature: nobody is refused, and a profile that may not read has no notes.
+fn asker(cx: &Cx) -> Result<sources::Viewer, Fail> {
+    routes::who_of(cx.person())?;
+    sources::viewer(cx).ok_or_else(Fail::not_found)
+}
+
+fn asked<T: serde::de::DeserializeOwned>(request: Value) -> Result<T, Fail> {
+    serde_json::from_value(request).map_err(|_| Fail::bad("that isn't what the call takes"))
+}
+
+fn said(answer: &impl serde::Serialize) -> Result<Value, Problem> {
+    serde_json::to_value(answer).map_err(|e| Fail::failed(e).into())
+}
+
+/// The shared feature `notes.ebook`: the person's notes, for WittyInk's page of every reader's notes.
+fn share(module: Module, app: &Arc<App>) -> Module {
+    const NAME: &str = "notes.ebook";
+    let [a, b, c] = std::array::from_fn::<Arc<App>, 3, _>(|_| app.clone());
+    module
+        .feature(NAME, "list", move |cx: Cx, r: Value| {
+            let app = a.clone();
+            async move {
+                let who = asker(&cx)?;
+                let db = app.state.db()?;
+                said(&files::shared_list(&db, &app.shelves, cx.host(), &routes::copies(&app, &cx), &who, &asked(r)?).await?)
+            }
+        })
+        .feature(NAME, "remove", move |cx: Cx, r: Value| {
+            let app = b.clone();
+            async move {
+                let who = asker(&cx)?;
+                let db = app.state.db()?;
+                files::shared_remove(&db, cx.host(), &who, &asked(r)?).await?;
+                Ok::<Value, Problem>(serde_json::json!({}))
+            }
+        })
+        .feature(NAME, "add", move |cx: Cx, r: Value| {
+            let app = c.clone();
+            async move {
+                let who = asker(&cx)?;
+                let db = app.state.db()?;
+                let ask = asked(r)?;
+                said(&files::shared_add(&db, &app.shelves, cx.host(), &routes::copies(&app, &cx), &who, ask).await?)
+            }
+        })
+}
+
 // One thread is enough for work that is mostly waiting, and it keeps the module small.
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> std::process::ExitCode {
     let app = Arc::new(App::new(state::State::new(witty::data())));
     // Each handler holds the app, and hands a copy to every call.
     let [a, b, c, d, e, f, g] = std::array::from_fn::<Arc<App>, 7, _>(|_| app.clone());
-    sources::register(Module::new(), &app)
+    share(sources::register(Module::new(), &app), &app)
         .routes(routes::router(app.clone()))
         .identify(|_, r: Identify| async move { Ok::<Identified, Problem>(scan::identify(&r)) })
         .describe(move |cx, r: Describe| {

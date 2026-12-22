@@ -112,7 +112,7 @@
                     "cardStyle": "book",
                     "empty": "message",
                     "emptyText": "No books here",
-                    "emptyHint": "Add books to a books library's folders, then scan it. EPUB, MOBI, Word and ten other formats are read here. If you are searching, change the search or the filters.",
+                    "emptyHint": "Add books to a books library's folders, then scan it. EPUB, MOBI, DOCX and ten other formats are read here. If you are searching, change the search or the filters.",
                     "emptyAction": {
                       "label": "Open the library scan",
                       "to": "/page/wittyebook-admin",
@@ -154,7 +154,7 @@
                     "cardStyle": "book",
                     "empty": "message",
                     "emptyText": "No books here",
-                    "emptyHint": "Add books to a books library's folders, then scan it. EPUB, MOBI, Word and ten other formats are read here.",
+                    "emptyHint": "Add books to a books library's folders, then scan it. EPUB, MOBI, DOCX and ten other formats are read here.",
                     "emptyAction": {
                       "label": "Open the library scan",
                       "to": "/page/wittyebook-admin",
@@ -328,7 +328,7 @@
                     "cardStyle": "book",
                     "empty": "message",
                     "emptyText": "No books here",
-                    "emptyHint": "Add books to a books library's folders, then scan it. EPUB, MOBI, Word and ten other formats are read here.",
+                    "emptyHint": "Add books to a books library's folders, then scan it. EPUB, MOBI, DOCX and ten other formats are read here.",
                     "emptyAction": {
                       "label": "Open the library scan",
                       "to": "/page/wittyebook-admin",
@@ -763,7 +763,7 @@
           "component": "Text",
           "props": {
             "role": "body",
-            "text": "WittyEbook reads the books in your libraries: EPUB, MOBI, AZW, AZW3, PDB, FictionBook, Word, OpenDocument, RTF, Markdown, web pages and plain text. After you add books to a library's folders, scan it here to see them, with their titles, authors and covers. Page colours, fonts, spacing and the dictionary are in the reader's settings."
+            "text": "WittyEbook reads the books in your libraries: EPUB, MOBI, AZW, AZW3, PDB, FictionBook, DOCX, DOC, OpenDocument, RTF, Markdown, web pages and plain text. After you add books to a library's folders, scan it here to see them, with their titles, authors and covers. Page colours, fonts, spacing and the dictionary are in the reader's settings."
           }
         },
         {
@@ -916,7 +916,7 @@
             },
             {
               "value": "docx",
-              "label": "Word"
+              "label": "DOCX"
             },
             {
               "value": "odt",
@@ -924,7 +924,7 @@
             },
             {
               "value": "doc",
-              "label": "Word 97"
+              "label": "DOC"
             },
             {
               "value": "rtf",
@@ -1208,9 +1208,7 @@
           "name": "note",
           "type": "string",
           "label": "Note",
-          "help": "The note's number.",
-          "required": true,
-          "maxLength": 20
+          "required": true
         }
       ]
     }

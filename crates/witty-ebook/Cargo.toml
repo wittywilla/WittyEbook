@@ -1,6 +1,6 @@
 [package]
 name = "witty-ebook"
-description = "Reads books, on disk or from any source: EPUB and the formats the server converts (MOBI, AZW, AZW3, PDB, FictionBook, Word, OpenDocument, RTF, Markdown, web pages, text), safe chapters, search and word counts."
+description = "Reads books, on disk or from any source: EPUB and the formats the server converts (MOBI, AZW, AZW3, PDB, FictionBook, DOCX, DOC, OpenDocument, RTF, Markdown, web pages, text), safe chapters, search and word counts."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -12,12 +12,14 @@ publish.workspace = true
 # The library's model of a book: its fields, shelf, places and notes as a file.
 library = ["dep:serde", "dep:serde_json"]
 # Notes, places and reader settings kept in a SQLite database.
-store = ["library", "dep:rusqlite"]
+store = ["library", "dep:rusqlite", "dep:witty-ink"]
 
 [dependencies]
 rusqlite = { version = "0.37", features = ["bundled"], optional = true }
 serde = { version = "1", features = ["derive"], optional = true }
 serde_json = { version = "1", optional = true }
+# What every reader shares: notes, places and the file they are saved in. No server in it.
+witty-ink = { git = "https://github.com/wittywilla/WittyInk", rev = "88174ae5f6557ee1f3c6462cfdf225af481a9fba", optional = true }
 miniz_oxide = "0.9"
 encoding_rs = "0.8"
 html-escape = "0.3"
@@ -25,3 +27,6 @@ ammonia = "4"
 
 [lints]
 workspace = true
+
+[dev-dependencies]
+tempfile = "3"

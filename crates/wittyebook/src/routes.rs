@@ -7,7 +7,8 @@
 
 use crate::books::Books;
 use crate::define::{self, Cache, Dictionary, Online};
-use crate::host::{ClientHost, Hosting};
+use crate::files;
+use crate::host::{ClientHost, FileId, Hosting, Person};
 use crate::model::{Fail, Who};
 use crate::places::Place;
 use crate::sources::Shelves;
@@ -18,8 +19,9 @@ use serde_json::{Value, json};
 use std::sync::Arc;
 use witty::{
     Cx,
-    web::{IntoResponse, Path, Query, Response, Router, StatusCode, get, header, put},
+    web::{BodyStream, IntoResponse, Path, Query, Response, Router, StatusCode, get, header, put},
 };
+use witty_ebook::MAX_READ;
 
 /// Every route, as `api.json` names them: the method, the path and the operation.
 #[cfg(test)]
@@ -33,6 +35,10 @@ pub const ROUTES: &[(&str, &str, &str)] = &[
     ("PUT", "/reader/{item}/annotations/{id}", "updateAnnotation"),
     ("DELETE", "/reader/{item}/annotations/{id}", "removeAnnotation"),
     ("GET", "/reader/{item}/notes.md", "exportNotes"),
+    ("GET", "/kept", "exportKept"),
+    ("POST", "/kept", "importKept"),
+    ("GET", "/reader/{item}/notes.json", "saveNotesFile"),
+    ("POST", "/reader/{item}/notes.json", "addNotesFile"),
     ("GET", "/reader/{item}/place", "getPlace"),
     ("PUT", "/reader/{item}/place", "putPlace"),
     ("GET", "/reader/settings", "getReaderSettings"),
@@ -48,6 +54,8 @@ pub struct App {
     pub books: Books,
     /// What the dictionary said lately.
     pub words: Cache,
+    /// Sums of books' files.
+    pub prints: Prints,
     /// The bookshelves people have open.
     pub shelves: Shelves,
 }
@@ -56,7 +64,7 @@ impl App {
     /// An app over the module's data folder.
     pub fn new(state: State) -> Self {
         let cache = state.cache_dir();
-        Self { state, books: Books::new(cache), words: Cache::default(), shelves: Shelves::default() }
+        Self { state, books: Books::new(cache), words: Cache::default(), shelves: Shelves::default(), prints: Prints::default() }
     }
 }
 
@@ -225,6 +233,109 @@ async fn define_word(witty::web::State(app): AppState, cx: Cx, Query(q): Params)
     Ok(reply(200, &do_define(&host(&cx), &Online, &app.words, first(&q, "word")).await?))
 }
 
+/// The largest file that is summed, and how long that may take.
+const MOST_SUMMED: u64 = 512 << 20;
+const PATIENCE: std::time::Duration = std::time::Duration::from_secs(15);
+
+/// Sums made already, by item and size.
+pub type Prints = std::sync::Mutex<std::collections::HashMap<(String, u64), String>>;
+
+/// Which copy of a book the person has: its file's sum, made from what the server gives them.
+pub struct Summed<'a> {
+    host: ClientHost,
+    prints: &'a Prints,
+}
+
+/// The sums, asked as the person the call is for.
+pub fn copies<'a>(app: &'a App, cx: &Cx) -> Summed<'a> {
+    Summed { host: host(cx), prints: &app.prints }
+}
+
+impl files::Copies for Summed<'_> {
+    fn print<'a>(&'a self, item: &'a str) -> crate::sources::Fut<'a, Option<witty_ink::file::Fingerprint>> {
+        Box::pin(async move {
+            use sha2::{Digest, Sha256};
+            let it = self.host.item(item).await.ok()?;
+            let file = it.files.iter().find(|f| crate::formats::id_of(&f.name).is_some()).or_else(|| it.files.first())?;
+            let key = (item.to_owned(), file.size);
+            let done = |sha256: String| Some(witty_ink::file::Fingerprint { sha256, size: key.1 });
+            if let Some(sum) = self.prints.lock().unwrap_or_else(std::sync::PoisonError::into_inner).get(&key).cloned() {
+                return done(sum);
+            }
+            if file.size > MOST_SUMMED {
+                return None;
+            }
+            let id = FileId { item: it.id.clone(), index: file.index, scan: None };
+            let (mut sum, mut at, until) = (Sha256::new(), 0, std::time::Instant::now() + PATIENCE);
+            while at < file.size {
+                let part = self.host.read(&id, at, (file.size - at).min(MAX_READ as u64)).await.ok()?;
+                if part.is_empty() || std::time::Instant::now() > until {
+                    return None;
+                }
+                sum.update(&part);
+                at += part.len() as u64;
+            }
+            let text: String = sum.finalize().iter().map(|b| format!("{b:02x}")).collect();
+            self.prints.lock().unwrap_or_else(std::sync::PoisonError::into_inner).insert(key.clone(), text.clone());
+            done(text)
+        })
+    }
+}
+
+/// An answer that is saved as a file.
+fn as_file((name, text): (String, String), mime: &str) -> Response {
+    let ascii: String = name.chars().map(|c| if c.is_ascii_graphic() && !matches!(c, '"' | '\\') || c == ' ' { c } else { '_' }).collect();
+    let h = [
+        (header::CONTENT_TYPE, mime.to_owned()),
+        (header::CONTENT_DISPOSITION, format!("attachment; filename=\"{ascii}\"; filename*=UTF-8''{}", crate::sources::escape(&name))),
+        (header::CACHE_CONTROL, "no-store".to_owned()),
+        (header::X_CONTENT_TYPE_OPTIONS, "nosniff".to_owned()),
+    ];
+    (StatusCode::OK, h, text).into_response()
+}
+
+/// A body read by its pieces, one byte past `most` at the most, which is then refused.
+async fn collect(mut body: BodyStream, most: usize) -> Result<Vec<u8>, Fail> {
+    let mut all = Vec::new();
+    while all.len() <= most
+        && let Some(piece) = body.next().await
+    {
+        all.extend_from_slice(&piece.map_err(|_| Fail::bad("the file didn't arrive whole"))?);
+    }
+    if all.len() > most {
+        return Err(Fail::bad("this file is too large to be notes"));
+    }
+    Ok(all)
+}
+
+async fn save_notes_file(witty::web::State(app): AppState, cx: Cx, Path(item): Path<String>) -> Result<Response, Fail> {
+    let me = who(&cx)?;
+    let db = app.state.db()?;
+    let meanings = files::meanings(witty_ink::fetch(&Person(cx.host())).await.iter().flatten());
+    let answer = files::save_file(&db, cx.host(), &copies(&app, &cx), meanings, &me.id, &item).await?;
+    Ok(as_file(answer, "application/json"))
+}
+
+async fn add_notes_file(witty::web::State(app): AppState, cx: Cx, Path(item): Path<String>, body: BodyStream) -> Result<Response, Fail> {
+    let me = who(&cx)?;
+    let text = collect(body, witty_ink::file::MOST_FILE).await?;
+    let db = app.state.db()?;
+    Ok(reply(200, &files::add_file(&db, cx.host(), &copies(&app, &cx), &me.id, &item, &text).await?))
+}
+
+async fn export_kept(witty::web::State(app): AppState, cx: Cx) -> Result<Response, Fail> {
+    let me = who(&cx)?;
+    let db = app.state.db()?;
+    Ok(reply(200, &files::export_kept(&db, cx.host(), &me.id).await?))
+}
+
+async fn import_kept(witty::web::State(app): AppState, cx: Cx, body: BodyStream) -> Result<Response, Fail> {
+    let me = who(&cx)?;
+    let text = collect(body, files::MOST_KEPT).await?;
+    let db = app.state.db()?;
+    Ok(reply(200, &files::import_kept(&db, cx.host(), &me.id, &text).await?))
+}
+
 /// The routes, over the module's state.
 pub fn router(app: Arc<App>) -> Router {
     Router::new()
@@ -235,7 +346,9 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/reader/{item}/annotations", get(list_annotations).post(add_annotation))
         .route("/reader/{item}/annotations/{id}", put(update_annotation).delete(delete_annotation))
         .route("/reader/{item}/notes.md", get(export_notes))
+        .route("/reader/{item}/notes.json", get(save_notes_file).post(add_notes_file))
         .route("/reader/{item}/place", get(get_place).put(put_place))
+        .route("/kept", get(export_kept).post(import_kept))
         .route("/reader/settings", get(get_reader_settings).put(put_reader_settings))
         .route("/reader/define", get(define_word))
         .with_state(app)

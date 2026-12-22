@@ -89,7 +89,7 @@ pub async fn get<H: Hosting>(host: &H, db: &Db, who: &Who) -> Result<Value, Fail
     if let Some(ink) = host.ink_fetch().await {
         values.extend(ink.into_iter().filter(|(k, _)| witty_ink::is_ink_key(k)));
     }
-    Ok(json!({"values": values, "define": crate::define::dictionary_on(host).await}))
+    Ok(json!({"values": values, "define": crate::define::dictionary_on(host).await, "files": true}))
 }
 
 /// PUT: keeps the settings, replacing what the reader kept. The page's rows go to the server, which
