@@ -42,12 +42,29 @@ pub async fn describe<H: Hosting>(books: &Books, host: &H, r: &Describe) -> Resu
     let got = books.work(move || witty_ebook::details(&source, format)).await?;
     let Ok(d) = got else { return Ok(Described::default()) };
     let mut fields = BTreeMap::new();
-    for (k, v) in
-        [("author", d.author.trim().to_owned()), ("language", d.language.trim().to_owned()), ("description", clip(d.description.trim()))]
-    {
+    for (k, v) in [
+        ("author", d.author.trim().to_owned()),
+        ("language", d.language.trim().to_owned()),
+        ("description", clip(plain(&d.description).trim())),
+    ] {
         if !v.is_empty() {
             fields.insert(k.to_owned(), json!(v));
         }
+    }
+    let series = d.series.trim();
+    if !series.is_empty() {
+        fields.insert("series".to_owned(), json!(series));
+        // The place in a series means nothing without one.
+        if let Some(n) = place(&d.series_index) {
+            fields.insert("number".to_owned(), json!(n));
+        }
+    }
+    let genres = genres(&d.subjects);
+    if !genres.is_empty() {
+        fields.insert("genres".to_owned(), json!(genres));
+    }
+    if d.chapters > 0 {
+        fields.insert("chapters".to_owned(), json!(d.chapters));
     }
     // Under the name comics use, so a server reads one field for both.
     if !d.direction.is_empty() {
@@ -55,6 +72,54 @@ pub async fn describe<H: Hosting>(books: &Books, host: &H, r: &Describe) -> Resu
     }
     let title = Some(d.title.trim().to_owned()).filter(|t| !t.is_empty());
     Ok(Described { title, year: d.year(), fields })
+}
+
+/// A description's words without its markup: a book often writes it as HTML.
+fn plain(s: &str) -> String {
+    if !s.contains('<') {
+        return s.to_owned();
+    }
+    let (mut out, mut rest) = (String::with_capacity(s.len()), s);
+    while let Some(at) = rest.find('<') {
+        out.push_str(&rest[..at]);
+        // A lone "<" is a word of the text.
+        let Some(end) =
+            rest[at..].find('>').filter(|_| rest[at + 1..].starts_with(|c: char| c.is_ascii_alphabetic() || c == '/' || c == '!'))
+        else {
+            out.push('<');
+            rest = &rest[at + 1..];
+            continue;
+        };
+        out.push(' ');
+        rest = &rest[at + end + 1..];
+    }
+    out.push_str(rest);
+    out.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// A book's place in its series as a number: `3.0` is 3, `3.5` is a story between two books.
+fn place(s: &str) -> Option<String> {
+    let n: f64 = s.trim().replace(',', ".").parse().ok().filter(|n: &f64| n.is_finite() && (0.0..100_000.0).contains(n))?;
+    Some(n.to_string())
+}
+
+/// The most genres a book is given.
+const MOST_GENRES: usize = 10;
+
+/// What a book says it is about, as genres: each once, whatever its case, and none that is a sentence.
+fn genres(subjects: &[String]) -> Vec<String> {
+    let mut out: Vec<String> = vec![];
+    for s in subjects.iter().flat_map(|s| s.split([',', ';'])) {
+        let s = s.trim();
+        if s.is_empty() || s.chars().count() > 60 || out.iter().any(|o| o.to_lowercase() == s.to_lowercase()) {
+            continue;
+        }
+        out.push(s.to_owned());
+        if out.len() == MOST_GENRES {
+            break;
+        }
+    }
+    out
 }
 
 fn clip(s: &str) -> String {

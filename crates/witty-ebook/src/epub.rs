@@ -32,9 +32,14 @@ pub(crate) struct Epub {
     pub direction: &'static str,
     pub series: String,
     pub series_index: String,
+    /// What the book says it is about (`dc:subject`), as it writes them.
+    pub subjects: Vec<String>,
     /// The archive path of the cover picture ("" when the package names none).
     pub cover: String,
 }
+
+/// The most subjects of a book that are kept.
+const MAX_SUBJECTS: usize = 32;
 
 #[derive(Default)]
 struct Opf {
@@ -46,6 +51,7 @@ struct Opf {
     right_to_left: bool,
     series: String,
     series_index: String,
+    subjects: Vec<String>,
     /// The id a `<meta name="cover">` names.
     cover_meta: String,
     /// id, href, properties
@@ -90,6 +96,7 @@ fn parse_opf(raw: &[u8]) -> Opf {
                         "language" => capture = Some(("language", String::new())),
                         "description" => capture = Some(("description", String::new())),
                         "date" => capture = Some(("date", String::new())),
+                        "subject" => capture = Some(("subject", String::new())),
                         "meta" => {
                             let content = attr_local(&attrs, "content").unwrap_or_default();
                             match attr_local(&attrs, "name").unwrap_or_default().as_str() {
@@ -164,6 +171,8 @@ fn finish_capture(opf: &mut Opf, kind: &str, v: String) {
     match kind {
         "title" => opf.titles.push(v),
         "creator" => opf.creators.push(v),
+        "subject" if !v.is_empty() && opf.subjects.len() < MAX_SUBJECTS => opf.subjects.push(v),
+        "subject" => {}
         "description" if opf.description.is_empty() => opf.description = v,
         "date" if opf.date.is_empty() => opf.date = v,
         "series" if opf.series.is_empty() => opf.series = v,
@@ -561,6 +570,7 @@ impl Epub {
             direction: if opf.right_to_left { "rtl" } else { "" },
             series: opf.series,
             series_index: opf.series_index,
+            subjects: opf.subjects,
             cover,
         })
     }

@@ -171,6 +171,14 @@ pub struct Details {
     pub date: String,
     /// `rtl` when the book's pages turn right to left, else "".
     pub direction: &'static str,
+    /// The series the book is in ("" when none).
+    pub series: String,
+    /// Its place in the series as the book writes it ("" when none).
+    pub series_index: String,
+    /// What it is about, as the book says it.
+    pub subjects: Vec<String>,
+    /// How many chapters it has; 0 when that takes reading all of it.
+    pub chapters: usize,
 }
 
 impl Details {
@@ -243,10 +251,21 @@ pub fn details(source: &dyn Source, format: Format) -> Result<Details> {
                 description: e.description,
                 date: e.date,
                 direction: e.direction,
+                series: e.series,
+                series_index: e.series_index,
+                subjects: e.subjects,
+                chapters: e.spine.len(),
             });
         }
         let c = convert::details(source, format)?;
-        Ok(Details { title: c.title, author: c.author, language: c.language, description: c.description, date: c.date, direction: "" })
+        Ok(Details {
+            title: c.title,
+            author: c.author,
+            language: c.language,
+            description: c.description,
+            date: c.date,
+            ..Details::default()
+        })
     })
 }
 
