@@ -31,7 +31,7 @@ import { fromLocator, locator } from './locator'
 // handwriting with pen pressure (pen, pencil, highlighter, eraser); bookmarks;
 // footnotes in a pop-up; search in the book; definitions; read aloud;
 // citations; and an honest "time left" from the reader's own speed.
-// Annotations and the place in the book are kept per account on the server,
+// Annotations and the place in the book are kept for each person,
 // so every device continues where you were.
 //
 // A chapter comes from the module as HTML the host made safe, and is shown in a
@@ -837,7 +837,7 @@ export default function EpubReader() {
       {lost && (
         <div className="epub-lost" role="alert" style={{ background: bg }}>
           <b>This chapter can't be shown</b>
-          <span>The server couldn't read it, or didn't answer. The rest of the book is still here.</span>
+          <span>It couldn't be read. The rest of the book is still here.</span>
           <div>
             <button type="button" className="btn sm" autoFocus onClick={() => { pageEl.current?.focus({ preventScroll: true }); setAgain((n) => n + 1) }}>Try again</button>
             {chapter + 1 < spine.length && <button type="button" className="btn sm ghost" onClick={() => goChapter(chapter + 1)}>Next chapter</button>}

@@ -20,12 +20,12 @@ type Problem = { message?: string; code?: string; status?: number; fix?: string 
 /** Why the book isn't open, in words: what happened, and what to do. */
 function why(f: Problem, format: string): Words {
   if (f.code === 'WM4015' || f.code === 'WM4019') {
-    return { title: 'No reader for this format', body: `WittyEbook has no reader for ${format ? `${format.toUpperCase()} files` : 'this kind of file'}. Another reader module may open it; an administrator adds modules in Settings.` }
+    return { title: 'No reader for this format', body: `WittyEbook has no reader for ${format ? `${format.toUpperCase()} files` : 'this kind of file'}. Another reader module may open it.` }
   }
   const more = [f.message, f.fix].filter(Boolean).map((s) => s!.trim().replace(/[^.!?]$/, '$&.')).join(' ')
   if (f.code === 'locked' || f.code === 'unreadable') return { title: 'This book can\'t be opened', body: more ? more[0].toUpperCase() + more.slice(1) : 'The file may be damaged.' }
-  if (f.status === 404) return { title: 'This book isn\'t here', body: 'It was removed from the library, or this profile may not open it.' }
-  return { title: 'This book can\'t be opened right now', body: more || 'The server didn\'t answer. Try again in a moment.' }
+  if (f.status === 404) return { title: 'This book isn\'t here', body: 'It was moved or removed, or you may not open it.' }
+  return { title: 'This book can\'t be opened right now', body: more || 'Something went wrong. Try again in a moment.' }
 }
 
 let witty: Awaited<ReturnType<typeof connect>> | undefined
