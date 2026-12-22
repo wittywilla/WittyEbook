@@ -19,8 +19,8 @@ tracing = "0.1"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "bmp", "webp"] }
 resvg = { version = "0.45", default-features = false }
 ureq = { version = "3", default-features = false, features = ["rustls"] }
-witty = { git = "https://github.com/wittywilla/WittyModule", rev = "86125d3c35e99d0511fd0cd207973772d66d908d" }
-witty-ink = { git = "https://github.com/wittywilla/WittyInk", rev = "ccb9a104a8ead7f6a0a63926f856bed9a1c57824" }
+witty = { git = "https://github.com/wittywilla/WittyModule", rev = "1a48f7a96185fcec5dd194e1b4852981763abf12" }
+witty-ink = { git = "https://github.com/wittywilla/WittyInk", rev = "2277d81348c891a4e83db88604fc78ada1eb03a6" }
 witty-ebook = { path = "../witty-ebook", features = ["store"] }
 
 [dev-dependencies]
