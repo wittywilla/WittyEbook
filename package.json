@@ -15,8 +15,8 @@
   "private": true,
   "dependencies": {
     "@wittywilla/wittyink": "git+https://github.com/wittywilla/WittyInk.git#88174ae5f6557ee1f3c6462cfdf225af481a9fba",
-    "react": "^19.0.0",
-    "react-dom": "^19.0.0"
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
   },
   "devDependencies": {
     "esbuild": "^0.28.2"

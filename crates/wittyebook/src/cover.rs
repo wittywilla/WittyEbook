@@ -66,11 +66,11 @@ fn draw_svg(data: &[u8]) -> Option<DynamicImage> {
         return None;
     }
     // Nothing a picture names is fetched: not a file, not one written into it.
-    let options = usvg::Options {
-        image_href_resolver: usvg::ImageHrefResolver { resolve_data: Box::new(|_, _, _| None), resolve_string: Box::new(|_, _| None) },
-        ..usvg::Options::default()
+    let resolvers = usvg::Resolvers {
+        image_href: usvg::ImageHrefResolver { resolve_data: Box::new(|_, _, _, _| None), resolve_string: Box::new(|_, _, _| None) },
+        ..usvg::Resolvers::default()
     };
-    let tree = usvg::Tree::from_data(data, &options).ok()?;
+    let tree = usvg::Tree::from_data(data, &usvg::Options::default(), &resolvers).ok()?;
     let size = tree.size();
     let (w, h) = (size.width(), size.height());
     if !(w > 0.0 && h > 0.0) {
