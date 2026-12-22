@@ -25,13 +25,26 @@
 
 mod convert;
 mod css;
+#[cfg(feature = "library")]
+pub mod describe;
 mod epub;
 mod error;
+#[cfg(feature = "library")]
+pub mod export;
+pub mod formats;
 pub mod limits;
 mod markup;
+#[cfg(feature = "store")]
+pub mod notes;
+#[cfg(feature = "library")]
+pub mod places;
 mod reading;
 mod sanitize;
+#[cfg(feature = "library")]
+pub mod shelf;
 mod source;
+#[cfg(feature = "store")]
+pub mod store;
 #[cfg(test)]
 mod tests;
 mod util;
@@ -42,7 +55,7 @@ use std::sync::{Arc, OnceLock};
 
 pub use error::{Error, Result};
 pub use markup::decode_text;
-pub use source::{MAX_READ, Source};
+pub use source::{FileSource, MAX_READ, Source};
 
 /// A book format, by what the server calls it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -86,6 +99,11 @@ impl Format {
             "mobi" | "azw" | "azw3" | "pdb" => Format::Mobi,
             _ => return None,
         })
+    }
+
+    /// The format of a file, from its ending; [`Error::Unsupported`] for one this crate doesn't read.
+    pub fn of_path(path: &std::path::Path) -> Result<Format> {
+        path.file_name().and_then(|n| n.to_str()).and_then(formats::format_of).ok_or(Error::Unsupported)
     }
 
     /// True for a format that is converted rather than read as it is (everything but EPUB).
@@ -284,6 +302,12 @@ impl Book {
             Ok(Kind::Converted(convert::convert(&data, format)?))
         })?;
         Ok(Book { src, kind, words: OnceLock::new() })
+    }
+
+    /// Opens a book straight from a file, its format told by its ending: no library or scan is needed.
+    pub fn open_path(path: &std::path::Path) -> Result<Book> {
+        let format = Format::of_path(path)?;
+        Book::open(FileSource::open(path)?, format)
     }
 
     /// [`Book::open`] on bytes in memory.

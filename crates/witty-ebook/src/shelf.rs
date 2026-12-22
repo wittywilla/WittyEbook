@@ -5,12 +5,11 @@
 //! orders, the search and filters, the groups (series, authors, formats, genres), and which book of a
 //! series comes next.
 
+use crate::formats;
 use crate::places::Place;
-use crate::this;
 use serde_json::Value;
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, HashMap};
-use witty::host::Item;
 
 /// The group of the books that have no series, author or genre.
 pub const NONE: &str = "~none";
@@ -61,7 +60,7 @@ pub struct Book {
 }
 
 /// A text or a number of an item's fields, as text.
-fn text(v: Option<&Value>) -> String {
+pub fn text(v: Option<&Value>) -> String {
     match v {
         Some(Value::String(s)) => s.trim().to_owned(),
         Some(Value::Number(n)) => n.to_string(),
@@ -70,7 +69,7 @@ fn text(v: Option<&Value>) -> String {
 }
 
 /// The names in a field: a list of them, or one text that separates them with ";" or " & ".
-fn names(v: Option<&Value>, comma: bool) -> Vec<String> {
+pub fn names(v: Option<&Value>, comma: bool) -> Vec<String> {
     let mut out: Vec<String> = vec![];
     let mut take = |s: &str| {
         let s = s.trim();
@@ -92,35 +91,18 @@ fn names(v: Option<&Value>, comma: bool) -> Vec<String> {
 }
 
 impl Book {
-    /// Reads an item of the host's.
-    pub fn of(it: &Item) -> Self {
-        let field = |name: &str| it.fields.get(&format!("{}.{name}", this::MODULE));
-        let read = it.files.iter().find_map(|f| this::format_id(&f.name).or_else(|| this::format_id(&f.path)).map(|id| (f, id)));
-        let file = read.map(|(f, _)| f).or_else(|| it.files.first());
-        let seen = it.watched.first();
-        Self {
-            id: it.id.clone(),
-            library: it.library.clone(),
-            title: if it.title.trim().is_empty() { "Untitled".into() } else { it.title.trim().into() },
-            // "Last, First" is one name; a comic's writers are written with commas between them.
-            authors: names(field(this::AUTHOR_FIELD), this::AUTHOR_FIELD == "writer"),
-            series: text(field("series")),
-            number: text(field("number")),
-            volume: text(field("volume")),
-            year: it.year.filter(|y| *y > 0),
-            added: it.added.map_or(0, |t| t.as_second()),
-            format: read.map(|(_, id)| id),
-            ending: file.and_then(|f| f.name.rfind('.').filter(|&i| i > 0).map(|i| f.name[i..].to_lowercase())).unwrap_or_default(),
-            size: file.map_or(0, |f| f.size.max(0)),
-            genres: names(field("genres"), true),
-            language: text(field("language")),
-            about: text(field(this::ABOUT_FIELD)),
-            length: field(this::LENGTH.0).and_then(Value::as_i64).unwrap_or(0).max(0),
-            cover: it.pictures.as_ref().and_then(|p| p.poster.clone()).unwrap_or_default(),
-            host_done: seen.is_some_and(|w| w.done),
-            host_begun: seen.is_some_and(|w| w.position.unwrap_or(0.0) > 0.0),
-            host_at: seen.and_then(|w| w.at).map_or(0, |t| t.as_second()),
-        }
+    /// Fills in what a book says about itself from the fields a scan kept ([`crate::describe`]), each asked for by its
+    /// name: who wrote it, its series and place in it, genres, language, description and length.
+    pub fn fill<'a>(&mut self, field: impl Fn(&str) -> Option<&'a Value>) {
+        // "Last, First" is one name.
+        self.authors = names(field("author"), false);
+        self.series = text(field("series"));
+        self.number = text(field("number"));
+        self.volume = text(field("volume"));
+        self.genres = names(field("genres"), true);
+        self.language = text(field("language"));
+        self.about = text(field("description"));
+        self.length = field("chapters").and_then(Value::as_i64).unwrap_or(0).max(0);
     }
 
     /// Its number in the series, to put it in order: "3.5" is between 3 and 4.
@@ -463,7 +445,7 @@ pub fn groups<'a>(books: &[Seen<'a>], by: By) -> Vec<Group<'a>> {
         let names: Vec<(String, String)> = match by {
             By::Series => filled(&s.book.series).map(|n| (n.to_owned(), n.to_owned())).into_iter().collect(),
             By::Author => s.book.authors.iter().map(|n| (n.clone(), n.clone())).collect(),
-            By::Format => s.book.format.map(|f| (f.to_owned(), this::format_name(f).to_owned())).into_iter().collect(),
+            By::Format => s.book.format.map(|f| (f.to_owned(), formats::format_name(f).to_owned())).into_iter().collect(),
             By::Genre => s.book.genres.iter().map(|n| (n.clone(), n.clone())).collect(),
         };
         if names.is_empty() {

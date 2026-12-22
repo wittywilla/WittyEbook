@@ -11,16 +11,11 @@ use crate::store::{Db, Note};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-/// The most notes a person may have in one book.
-pub const MOST_NOTES: usize = 20_000;
-
-/// The most one stroke's JSON may be, in bytes: a long, dense pen stroke is about 20 KB.
-pub const MOST_INK: usize = 256 << 10;
+pub use witty_ebook::notes::{MOST_INK, MOST_NOTES};
+use witty_ebook::notes::{Refused, check, clip, colour_ok};
 
 /// The most a request to add a note may be: a stroke and the words around it.
 pub const MOST_BODY: usize = MOST_INK + 32 * 1024;
-
-const COLOURS: [&str; 5] = ["yellow", "green", "blue", "pink", ""];
 
 /// An item's id, as a host writes one: letters, digits, "-" and "_".
 pub fn item_id(id: &str) -> Result<&str, Fail> {
@@ -31,16 +26,6 @@ pub fn item_id(id: &str) -> Result<&str, Fail> {
 /// A note's number.
 fn note_id(id: &str) -> Result<i64, Fail> {
     id.parse::<i64>().ok().filter(|&n| n > 0).ok_or_else(Fail::not_found)
-}
-
-/// A named colour, `#rrggbb`, or none.
-fn colour_ok(c: &str) -> bool {
-    COLOURS.contains(&c) || (c.len() == 7 && c.starts_with('#') && c[1..].bytes().all(|b| b.is_ascii_hexdigit()))
-}
-
-/// At most `n` characters.
-fn clip(s: &str, n: usize) -> String {
-    s.chars().take(n).collect()
 }
 
 /// What a request to change a note says.
@@ -65,27 +50,11 @@ pub async fn add<H: Hosting>(host: &H, db: &Db, who: &Who, item: &str, body: &[u
     if body.len() > MOST_BODY {
         return Err(Fail::limit("the note is too large"));
     }
-    let mut note: Note = serde_json::from_slice(body).map_err(|_| Fail::bad("that isn't a note"))?;
-    if !matches!(note.kind.as_str(), "bookmark" | "highlight" | "ink") {
-        return Err(Fail::bad("kind must be bookmark, highlight or ink"));
-    }
-    if !colour_ok(&note.color) {
-        return Err(Fail::bad("unknown colour"));
-    }
-    if note.kind == "bookmark" || (note.kind == "highlight" && note.data.is_empty()) {
-        note.data.clear();
-    } else if note.data.len() > MOST_INK {
-        return Err(Fail::limit("the stroke is too large"));
-    } else if serde_json::from_str::<Value>(&note.data).is_err() {
-        return Err(Fail::bad("bad annotation data"));
-    }
-    if !note.pos.is_finite() {
-        return Err(Fail::bad("bad position"));
-    }
-    note.quote = clip(&note.quote, 4000);
-    note.prefix = clip(&note.prefix, 200);
-    note.suffix = clip(&note.suffix, 200);
-    note.note = clip(&note.note, 10_000);
+    let note: Note = serde_json::from_slice(body).map_err(|_| Fail::bad("that isn't a note"))?;
+    let mut note = check(note).map_err(|r| match r {
+        Refused::Bad(why) => Fail::bad(why),
+        Refused::TooLarge(why) => Fail::limit(why),
+    })?;
     host.visible(item).await?;
     if db.count(&who.id, item)? >= MOST_NOTES {
         return Err(Fail::limit("this book has as many notes as it can hold"));

@@ -206,19 +206,19 @@ fn what_the_reader_kept_and_what_the_host_saw() {
         v["watched"] = json!([{"person": "1", "done": done, "position": 2.0, "at": at}]);
         serde_json::from_value(v).unwrap()
     };
-    let done = shelf::Book::of(&it(true, "2026-01-02T00:00:00Z"));
+    let done = crate::sources::book_of(&it(true, "2026-01-02T00:00:00Z"));
     assert_eq!(Seen::of(&done, None).reading, Reading::Done);
     let mine = |at| Place { position: 1.0, total: 4.0, done: false, at };
     assert_eq!(Seen::of(&done, Some(&mine(1))).reading, Reading::Done, "finished elsewhere since");
     assert_eq!(Seen::of(&done, Some(&mine(i64::MAX))).reading, Reading::Begun(0.25), "begun again since");
-    assert!(Seen::of(&shelf::Book::of(&it(false, "2026-01-02T00:00:00Z")), None).begun());
+    assert!(Seen::of(&crate::sources::book_of(&it(false, "2026-01-02T00:00:00Z")), None).begun());
     assert!(!Place { position: 5.0, total: 4.0, ..Default::default() }.fits());
     assert!(!Place { position: f64::NAN, total: 4.0, ..Default::default() }.fits());
 }
 
 #[test]
 fn orders_put_what_is_missing_last() {
-    let books: Vec<shelf::Book> = three().items.iter().map(shelf::Book::of).collect();
+    let books: Vec<shelf::Book> = three().items.iter().map(crate::sources::book_of).collect();
     let mut seen = shelf::seen(&books, &HashMap::new());
     let ids = |s: &[Seen<'_>]| s.iter().map(|x| x.book.id.clone()).collect::<Vec<_>>();
     shelf::sort(&mut seen, Sort::Series, None);

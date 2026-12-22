@@ -1,6 +1,6 @@
 [package]
 name = "witty-ebook"
-description = "Reads books: EPUB and the formats the server converts (Kindle, FictionBook, Word, OpenDocument, RTF, Markdown, web pages, text), safe chapters, search and word counts."
+description = "Reads books, on disk or from any source: EPUB and the formats the server converts (Kindle, FictionBook, Word, OpenDocument, RTF, Markdown, web pages, text), safe chapters, search and word counts."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -8,7 +8,16 @@ license.workspace = true
 repository.workspace = true
 publish.workspace = true
 
+[features]
+# The library's model of a book: its fields, shelf, places and notes as a file.
+library = ["dep:serde", "dep:serde_json"]
+# Notes, places and reader settings kept in a SQLite database.
+store = ["library", "dep:rusqlite"]
+
 [dependencies]
+rusqlite = { version = "0.37", features = ["bundled"], optional = true }
+serde = { version = "1", features = ["derive"], optional = true }
+serde_json = { version = "1", optional = true }
 miniz_oxide = "0.9"
 encoding_rs = "0.8"
 html-escape = "0.3"

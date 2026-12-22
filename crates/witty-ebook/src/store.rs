@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
 
-//! WittyEbook's own database: a SQLite file in the module's own folder, with the notes (bookmarks,
+//! The reader's database: a SQLite file in a folder the caller names (the format is in docs/DATA.md), with the notes (bookmarks,
 //! highlights and handwriting), the places and the reader settings of each person. It refers to the server's
 //! item and user ids as they are.
 
+use crate::places::Place;
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 use std::path::Path;
 use std::sync::Mutex;
 
@@ -44,6 +46,17 @@ impl From<rusqlite::Error> for Error {
         Self::Db(e)
     }
 }
+
+/// The places' table.
+const PLACES: &str = "CREATE TABLE IF NOT EXISTS places (
+	   user_id TEXT NOT NULL,
+	   item_id TEXT NOT NULL,
+	   position REAL NOT NULL DEFAULT 0,
+	   total REAL NOT NULL DEFAULT 0,
+	   done INTEGER NOT NULL DEFAULT 0,
+	   at INTEGER NOT NULL,
+	   PRIMARY KEY (user_id, item_id)) WITHOUT ROWID;
+	 CREATE INDEX IF NOT EXISTS places_item ON places(item_id);";
 
 /// The schema, in order; each runs once.
 const MIGRATIONS: &[&str] = &[
@@ -85,7 +98,7 @@ const MIGRATIONS: &[&str] = &[
 	 DROP TABLE annotations;
 	 ALTER TABLE annotations_text RENAME TO annotations;
 	 CREATE INDEX annotations_book ON annotations(user_id, item_id, pos);",
-    crate::places::TABLE,
+    PLACES,
 ];
 
 /// One note, as the apps are given it.
@@ -144,13 +157,13 @@ impl Db {
         Ok(db)
     }
 
-    pub(crate) fn c(&self) -> std::sync::MutexGuard<'_, Connection> {
+    fn c(&self) -> std::sync::MutexGuard<'_, Connection> {
         // A panic while holding it leaves the database itself sound.
         self.conn.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
     /// Now, in Unix seconds.
-    pub(crate) fn seconds(&self) -> i64 {
+    fn seconds(&self) -> i64 {
         (self.now)()
     }
 
@@ -223,7 +236,7 @@ impl Db {
     }
 
     /// Puts in `count` copies of a note at once, in one transaction (a test's way to fill a book).
-    #[cfg(test)]
+    #[doc(hidden)]
     pub fn add_many(&self, user: &str, n: &Note, count: usize) -> Result<(), Error> {
         let now = (self.now)();
         let mut c = self.c();
@@ -280,10 +293,44 @@ impl Db {
     }
 
     /// Sets the clock, for tests.
-    #[cfg(test)]
+    #[doc(hidden)]
     pub fn with_clock(mut self, now: impl Fn() -> i64 + Send + Sync + 'static) -> Self {
         self.now = Box::new(now);
         self
+    }
+}
+
+impl Db {
+    /// Every place a person has.
+    pub fn places(&self, user: &str) -> Result<HashMap<String, Place>, Error> {
+        let c = self.c();
+        let mut q = c.prepare_cached("SELECT item_id, position, total, done, at FROM places WHERE user_id = ?")?;
+        let rows =
+            q.query_map([user], |r| Ok((r.get(0)?, Place { position: r.get(1)?, total: r.get(2)?, done: r.get(3)?, at: r.get(4)? })))?;
+        Ok(rows.collect::<Result<_, _>>()?)
+    }
+
+    /// The person's place in one book.
+    pub fn place(&self, user: &str, item: &str) -> Result<Option<Place>, Error> {
+        let c = self.c();
+        let one = c
+            .query_row("SELECT position, total, done, at FROM places WHERE user_id = ? AND item_id = ?", params![user, item], |r| {
+                Ok(Place { position: r.get(0)?, total: r.get(1)?, done: r.get(2)?, at: r.get(3)? })
+            })
+            .optional()?;
+        Ok(one)
+    }
+
+    /// Keeps the person's place, replacing the one before.
+    pub fn put_place(&self, user: &str, item: &str, p: &Place) -> Result<(), Error> {
+        let at = self.seconds();
+        self.c().execute(
+            "INSERT INTO places(user_id, item_id, position, total, done, at) VALUES(?, ?, ?, ?, ?, ?)
+             ON CONFLICT(user_id, item_id) DO UPDATE SET
+               position = excluded.position, total = excluded.total, done = excluded.done, at = excluded.at",
+            params![user, item, p.position, p.total, p.done, at],
+        )?;
+        Ok(())
     }
 }
 

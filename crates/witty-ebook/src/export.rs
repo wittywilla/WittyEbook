@@ -4,7 +4,22 @@
 //! A person's notes in a book as a Markdown file: highlights as quotes with what they wrote under
 //! them, bookmarks, and where handwriting is, chapter by chapter.
 
-use crate::this::Mark;
+/// One of a person's notes, as the pages and the export show it.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Mark {
+    /// Its number.
+    pub id: i64,
+    /// `bookmark`, `highlight` or `ink`.
+    pub kind: String,
+    /// The chapter or page it is in, from 0.
+    pub chapter: i64,
+    /// What it quotes.
+    pub quote: String,
+    /// What the person wrote.
+    pub note: String,
+    /// Its colour.
+    pub color: String,
+}
 
 /// Text on one line, with what Markdown would read as its own marks escaped.
 fn line(s: &str) -> String {

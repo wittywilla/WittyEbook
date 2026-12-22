@@ -18,61 +18,21 @@ pub const KINDS: &[&str] = &[formats::BOOK_KIND];
 /// One of its books, and more of them.
 pub const NOUN: (&str, &str) = ("book", "books");
 /// The field with who wrote it.
+#[cfg(test)]
 pub const AUTHOR_FIELD: &str = "author";
 /// What the person who wrote it is called.
 pub const AUTHOR: &str = "Author";
-/// The field with what it is about.
-pub const ABOUT_FIELD: &str = "description";
 /// The field with how long it is, and one of those and more.
 pub const LENGTH: (&str, &str, &str) = ("chapters", "chapter", "chapters");
 /// The picture that stands for one with no cover.
 pub const ICON: &str = "book";
 
-/// The format of a file the module reads.
-pub fn format_id(name: &str) -> Option<&'static str> {
-    formats::id_of(name)
-}
-
-/// What a format is called.
-pub fn format_name(id: &str) -> &'static str {
-    match id {
-        "epub" => "EPUB",
-        "mobi" => "Mobipocket",
-        "azw" => "Kindle (AZW)",
-        "azw3" => "Kindle (AZW3)",
-        "pdb" => "Palm",
-        "fb2" => "FictionBook",
-        "docx" => "Word",
-        "odt" => "OpenDocument",
-        "doc" => "Word 97",
-        "rtf" => "Rich Text",
-        "md" => "Markdown",
-        "html" => "Web page",
-        "txt" => "Text",
-        _ => "Other",
-    }
-}
+pub use witty_ebook::export::Mark;
+pub use witty_ebook::formats::{format_name, id_of as format_id};
 
 /// Where a book is in its series, in words.
 pub fn place_words(number: &str, _volume: &str) -> String {
     if number.is_empty() { String::new() } else { format!("Book {number}") }
-}
-
-/// One of a person's notes, as the pages and the export show it.
-#[derive(Debug, Clone, Default, PartialEq)]
-pub struct Mark {
-    /// Its number.
-    pub id: i64,
-    /// `bookmark`, `highlight` or `ink`.
-    pub kind: String,
-    /// The chapter or page it is in, from 0.
-    pub chapter: i64,
-    /// What it quotes.
-    pub quote: String,
-    /// What the person wrote.
-    pub note: String,
-    /// Its colour.
-    pub color: String,
 }
 
 /// The person's notes in a book, in reading order.

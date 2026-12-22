@@ -744,7 +744,7 @@ async fn described(host: &Fake, id: &str) -> witty::module::Described {
     scan::describe(
         &Books::default(),
         host,
-        &Describe { item: id.into(), library: "7".into(), kind: "book".into(), path: "book.epub".into() },
+        &Describe { item: id.into(), library: "7".into(), kind: "book".into(), path: "book.epub".into(), ..Default::default() },
     )
     .await
     .unwrap()

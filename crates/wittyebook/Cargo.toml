@@ -21,7 +21,7 @@ resvg = { version = "0.45", default-features = false }
 ureq = { version = "3", default-features = false, features = ["rustls"] }
 witty = { git = "https://github.com/wittywilla/WittyModule", rev = "86125d3c35e99d0511fd0cd207973772d66d908d" }
 witty-ink = { git = "https://github.com/wittywilla/WittyInk", rev = "ccb9a104a8ead7f6a0a63926f856bed9a1c57824" }
-witty-ebook = { path = "../witty-ebook" }
+witty-ebook = { path = "../witty-ebook", features = ["store"] }
 
 [dev-dependencies]
 tempfile = "3"

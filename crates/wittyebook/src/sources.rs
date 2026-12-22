@@ -165,13 +165,38 @@ impl Shelves {
                 Err(p) => return Err(Fail::from_host(&p)),
             };
             looked += page.items.len();
-            out.extend(page.items.iter().filter(|i| this::KINDS.contains(&i.kind.as_str())).map(Book::of).filter(|b| b.format.is_some()));
+            out.extend(page.items.iter().filter(|i| this::KINDS.contains(&i.kind.as_str())).map(book_of).filter(|b| b.format.is_some()));
             match page.next {
                 Some(next) if looked < MOST && q.cursor.as_ref() != Some(&next) => q.cursor = Some(next),
                 _ => return Ok(out),
             }
         }
     }
+}
+
+/// A book of the shelf, from an item of the host's.
+pub(crate) fn book_of(it: &Item) -> Book {
+    let field = |name: &str| it.fields.get(&format!("{}.{name}", this::MODULE));
+    let read = it.files.iter().find_map(|f| this::format_id(&f.name).or_else(|| this::format_id(&f.path)).map(|id| (f, id)));
+    let file = read.map(|(f, _)| f).or_else(|| it.files.first());
+    let seen = it.watched.first();
+    let mut book = Book {
+        id: it.id.clone(),
+        library: it.library.clone(),
+        title: if it.title.trim().is_empty() { "Untitled".into() } else { it.title.trim().into() },
+        year: it.year.filter(|y| *y > 0),
+        added: it.added.map_or(0, |t| t.as_second()),
+        format: read.map(|(_, id)| id),
+        ending: file.and_then(|f| f.name.rfind('.').filter(|&i| i > 0).map(|i| f.name[i..].to_lowercase())).unwrap_or_default(),
+        size: file.map_or(0, |f| f.size.max(0)),
+        cover: it.pictures.as_ref().and_then(|p| p.poster.clone()).unwrap_or_default(),
+        host_done: seen.is_some_and(|w| w.done),
+        host_begun: seen.is_some_and(|w| w.position.unwrap_or(0.0) > 0.0),
+        host_at: seen.and_then(|w| w.at).map_or(0, |t| t.as_second()),
+        ..Book::default()
+    };
+    book.fill(field);
+    book
 }
 
 // ---------------------------------------------------------------- what is asked
@@ -492,7 +517,7 @@ impl Shelf<'_> {
         let place = self.state.db()?.place(&self.who.id, &it.id)?;
         // What the host saw is on the shelf's own list, when the person has one open.
         let kept = self.shelves.find(self.who, "").and_then(|all| all.iter().find(|b| b.id == it.id).cloned());
-        let mut book = Book::of(&it);
+        let mut book = book_of(&it);
         if let Some(k) = kept {
             (book.host_done, book.host_begun, book.host_at) = (k.host_done, k.host_begun, k.host_at);
         }

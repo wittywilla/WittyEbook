@@ -4,7 +4,7 @@
 //! Which files are books this module reads: the server's format ids and the file endings they
 //! have (`internal/mediatypes/formats.go`).
 
-use witty_ebook::Format;
+use crate::Format;
 
 /// The kind of item a book is.
 pub const BOOK_KIND: &str = "book";
@@ -27,13 +27,11 @@ pub const FORMATS: &[(&str, &[&str])] = &[
 ];
 
 /// The server's format ids, as `extends.readers` lists them.
-#[cfg(test)]
 pub fn ids() -> Vec<&'static str> {
     FORMATS.iter().map(|(id, _)| *id).collect()
 }
 
 /// Every file ending, as `extends.scan` lists them.
-#[cfg(test)]
 pub fn extensions() -> Vec<&'static str> {
     FORMATS.iter().flat_map(|(_, e)| e.iter().copied()).collect()
 }
@@ -44,6 +42,26 @@ pub fn id_of(path: &str) -> Option<&'static str> {
     let dot = name.rfind('.').filter(|&i| i > 0)?;
     let ending = name[dot..].to_ascii_lowercase();
     FORMATS.iter().find(|(_, e)| e.contains(&ending.as_str())).map(|(id, _)| *id)
+}
+
+/// What a format is called.
+pub fn format_name(id: &str) -> &'static str {
+    match id {
+        "epub" => "EPUB",
+        "mobi" => "Mobipocket",
+        "azw" => "Kindle (AZW)",
+        "azw3" => "Kindle (AZW3)",
+        "pdb" => "Palm",
+        "fb2" => "FictionBook",
+        "docx" => "Word",
+        "odt" => "OpenDocument",
+        "doc" => "Word 97",
+        "rtf" => "Rich Text",
+        "md" => "Markdown",
+        "html" => "Web page",
+        "txt" => "Text",
+        _ => "Other",
+    }
 }
 
 /// The format of a file, from its ending.

@@ -62,7 +62,16 @@ impl App {
 
 /// Who is asking, from what the host said with the call.
 pub fn who(cx: &Cx) -> Result<Who, Fail> {
-    cx.person().map(|p| Who { id: p.id.clone() }).ok_or_else(|| Fail::new(401, "EBOOK401", "sign in first"))
+    who_of(cx.person())
+}
+
+/// [`who`], for a person the host named. A profile that may not read is given nothing, as on the shelf.
+pub fn who_of(person: Option<&witty::module::Person>) -> Result<Who, Fail> {
+    let p = person.filter(|p| !p.id.is_empty()).ok_or_else(|| Fail::new(401, "EBOOK401", "sign in first"))?;
+    if p.kinds_off.contains(&witty::module::PersonKindsOff::Read) {
+        return Err(Fail::not_found());
+    }
+    Ok(Who { id: p.id.clone() })
 }
 
 /// The server, as the module and as the person who asked.
@@ -230,4 +239,22 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/reader/settings", get(get_reader_settings).put(put_reader_settings))
         .route("/reader/define", get(define_word))
         .with_state(app)
+}
+
+#[cfg(test)]
+mod who_tests {
+    use super::*;
+
+    #[test]
+    fn a_profile_that_may_not_read_is_refused() {
+        let person = |off: serde_json::Value| {
+            serde_json::from_value::<witty::module::Person>(
+                json!({"id": "7", "name": "A", "admin": false, "limited": true, "kindsOff": off}),
+            )
+            .unwrap()
+        };
+        assert_eq!(who_of(None).unwrap_err().status, 401);
+        assert_eq!(who_of(Some(&person(json!(["read"])))).unwrap_err().status, 404);
+        assert_eq!(who_of(Some(&person(json!(["game"])))).unwrap().id, "7");
+    }
 }

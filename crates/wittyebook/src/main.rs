@@ -24,25 +24,23 @@
 mod books;
 mod cover;
 mod define;
-mod export;
-mod formats;
 mod host;
 mod model;
 mod notes;
-mod places;
 mod prefs;
 mod reader;
 mod routes;
 mod scan;
-mod shelf;
 #[cfg(test)]
 mod shelf_tests;
 mod sources;
 mod state;
-mod store;
 #[cfg(test)]
 mod tests;
 mod this;
+
+// Reading, the data model and its storage are the core crate's; the module is what stands between it and the server.
+pub(crate) use witty_ebook::{export, formats, places, shelf, store};
 
 use routes::App;
 use std::sync::Arc;
