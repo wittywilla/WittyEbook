@@ -717,7 +717,7 @@ async fn definitions_are_off_when_the_administrator_says() {
 // ---- the scan ------------------------------------------------------------------------------
 
 fn identify(path: &str) -> witty::module::Identified {
-    scan::identify(&Identify { library: "7".into(), kind: "books".into(), path: path.into(), size: None, modified: None })
+    scan::identify(&Identify { library: "7".into(), kind: "books".into(), path: path.into(), ..Identify::default() })
 }
 
 #[test]
