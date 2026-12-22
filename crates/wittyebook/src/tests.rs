@@ -501,7 +501,7 @@ async fn notes_are_added_listed_changed_and_removed() {
     let body = json!({"kind": "highlight", "chapter": 1, "pos": 1.25, "quote": "the lantern", "prefix": "about ", "suffix": ", and", "color": "#ff8800", "note": "nice"});
     let added = notes::add(&host, &db, &me, "5", body.to_string().as_bytes()).await.unwrap();
     let id = added["annotation"]["id"].as_i64().unwrap();
-    assert_eq!(added["annotation"]["itemId"], 5);
+    assert_eq!(added["annotation"]["itemId"], "5");
     assert_eq!(added["annotation"]["created"], 1_700_000_000);
     notes::add(&host, &db, &me, "5", br#"{"kind":"bookmark","chapter":0,"pos":0.5,"data":"ignored"}"#).await.unwrap();
     let list = notes::list(&host, &db, &me, "5").await.unwrap();

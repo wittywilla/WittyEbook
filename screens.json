@@ -882,68 +882,11 @@
         },
         {
           "name": "format",
-          "type": "enum",
+          "type": "string",
           "label": "Format",
-          "help": "Only this format.",
-          "options": [
-            {
-              "value": "",
-              "label": "Every format"
-            },
-            {
-              "value": "epub",
-              "label": "EPUB"
-            },
-            {
-              "value": "mobi",
-              "label": "MOBI"
-            },
-            {
-              "value": "azw",
-              "label": "AZW"
-            },
-            {
-              "value": "azw3",
-              "label": "AZW3"
-            },
-            {
-              "value": "pdb",
-              "label": "PDB"
-            },
-            {
-              "value": "fb2",
-              "label": "FictionBook"
-            },
-            {
-              "value": "docx",
-              "label": "DOCX"
-            },
-            {
-              "value": "odt",
-              "label": "OpenDocument"
-            },
-            {
-              "value": "doc",
-              "label": "DOC"
-            },
-            {
-              "value": "rtf",
-              "label": "Rich Text"
-            },
-            {
-              "value": "md",
-              "label": "Markdown"
-            },
-            {
-              "value": "html",
-              "label": "Web page"
-            },
-            {
-              "value": "txt",
-              "label": "Text"
-            }
-          ],
-          "default": ""
+          "help": "Only this format: epub, mobi, azw, azw3, pdb, fb2, docx, odt, doc, rtf, md, html, txt; $item on the page of a format, empty for every format.",
+          "default": "",
+          "maxLength": 16
         },
         {
           "name": "genre",

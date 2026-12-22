@@ -39,6 +39,7 @@ mod state;
 #[cfg(test)]
 mod tests;
 mod this;
+mod worker;
 
 // Reading, the data model and its storage are the core crate's; the module is what stands between it and the server.
 pub(crate) use witty_ebook::{export, formats, places, shelf, store};
@@ -125,7 +126,14 @@ fn share(module: Module, app: &Arc<App>) -> Module {
 // One thread is enough for work that is mostly waiting, and it keeps the module small.
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> std::process::ExitCode {
-    let app = Arc::new(App::new(state::State::new(witty::data())));
+    let args: Vec<String> = std::env::args().collect();
+    if args.get(1).is_some_and(|a| a == worker::ARG) {
+        return worker::run(&args);
+    }
+    let mut app = App::new(state::State::new(witty::data()));
+    // A program that can't name itself converts nothing: it is never done in this process.
+    app.books.use_worker(std::env::current_exe().unwrap_or_default());
+    let app = Arc::new(app);
     // Each handler holds the app, and hands a copy to every call.
     let [a, b, c, d, e, f, g] = std::array::from_fn::<Arc<App>, 7, _>(|_| app.clone());
     share(sources::register(Module::new(), &app), &app)

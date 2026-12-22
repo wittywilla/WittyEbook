@@ -26,6 +26,11 @@ pub(crate) fn clean_declarations(css: &str, img: ImageFn<'_>) -> String {
     declarations(&stripped, img).replace('<', "\\3c ").replace('\0', "")
 }
 
+/// What ends a line in a style sheet, and with it a string that wasn't closed.
+fn ends_line(c: u8) -> bool {
+    matches!(c, b'\n' | b'\r' | 0x0c)
+}
+
 fn strip_comments(s: &str) -> String {
     let b = s.as_bytes();
     let mut out = String::with_capacity(s.len());
@@ -37,7 +42,7 @@ fn strip_comments(s: &str) -> String {
         if quote != 0 {
             if c == b'\\' {
                 i += 1;
-            } else if c == quote {
+            } else if c == quote || ends_line(c) {
                 quote = 0;
             }
         } else if c == b'"' || c == b'\'' {
@@ -67,7 +72,7 @@ fn find_top(s: &str, stops: &[u8]) -> usize {
         if quote != 0 {
             if c == b'\\' {
                 i += 1;
-            } else if c == quote {
+            } else if c == quote || ends_line(c) {
                 quote = 0;
             }
         } else if c == b'"' || c == b'\'' {
@@ -95,7 +100,7 @@ fn block_end(s: &str, open: usize) -> usize {
         if quote != 0 {
             if c == b'\\' {
                 i += 1;
-            } else if c == quote {
+            } else if c == quote || ends_line(c) {
                 quote = 0;
             }
         } else if c == b'"' || c == b'\'' {
@@ -338,6 +343,9 @@ fn value_clean(value: &str, img: ImageFn<'_>, font: bool) -> Option<String> {
                 }
                 continue;
             }
+            if ends_line(c) {
+                return None; // a string that runs off its line is no string
+            }
             if c == quote {
                 quote = 0;
             }
@@ -377,4 +385,16 @@ fn value_clean(value: &str, img: ImageFn<'_>, font: bool) -> Option<String> {
         return None;
     }
     Some(out.trim().to_string())
+}
+
+#[cfg(test)]
+mod line_tests {
+    use super::*;
+
+    #[test]
+    fn a_string_ends_with_its_line() {
+        let out = clean_sheet("p{font-family:\"a\n}\nbody{position:fixed;color:red}", false, &mut |_, _| None);
+        assert!(!out.contains("fixed"), "{out}");
+        assert!(out.contains("color:red"), "{out}");
+    }
 }
