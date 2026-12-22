@@ -836,6 +836,10 @@ async fn a_cover_becomes_the_poster() {
     host.add("8", "book", "ev.epub", "E", epub("Ev", Some(&png())));
     assert_eq!(scan::on_item(&books, &host, &json!({"item": "8", "library": "7", "kind": "book"})).await.unwrap(), scan::Cover::Set);
     assert_eq!(scan::on_item(&books, &host, &json!({"item": "9", "kind": "movie"})).await.unwrap(), scan::Cover::NotMine);
+    // A server may call an item in a books library a video until it is described: the item is still looked at.
+    host.0.lock().unwrap().put = None;
+    host.add("10", "book", "new.epub", "N", epub("New", Some(&png())));
+    assert_eq!(scan::on_item(&books, &host, &json!({"item": "10", "kind": "video"})).await.unwrap(), scan::Cover::Set);
     assert_eq!(scan::on_item(&books, &host, &json!({})).await.unwrap(), scan::Cover::NotMine);
 }
 

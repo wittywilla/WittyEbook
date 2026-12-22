@@ -81,7 +81,7 @@ pub async fn cover<H: Hosting>(books: &Books, host: &H, id: &str) -> Result<Cove
 /// An item event: a book that was added or changed gets its cover.
 pub async fn on_item<H: Hosting>(books: &Books, host: &H, data: &Value) -> Result<Cover, Fail> {
     let Some(id) = data.get("item").and_then(Value::as_str).filter(|i| !i.is_empty()) else { return Ok(Cover::NotMine) };
-    if data.get("kind").and_then(Value::as_str).is_some_and(|k| k != BOOK_KIND) {
+    if data.get("kind").and_then(Value::as_str).is_some_and(|k| k != BOOK_KIND && k != "video") {
         return Ok(Cover::NotMine);
     }
     cover(books, host, id).await
