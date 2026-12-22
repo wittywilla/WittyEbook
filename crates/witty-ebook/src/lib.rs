@@ -114,7 +114,7 @@ impl Format {
     }
 
     /// The source size this format may have.
-    fn max_input(self) -> u64 {
+    pub fn max_input(self) -> u64 {
         match self {
             Format::Txt | Format::Md | Format::Rtf | Format::Html | Format::Fb2 => limits::MAX_PLAIN_INPUT,
             _ => limits::MAX_INPUT,
@@ -306,6 +306,23 @@ impl Book {
         Ok(Book { src, kind, words: OnceLock::new() })
     }
 
+    /// Converts a book's bytes into files in `dir`, for [`Book::from_converted`]: the part that costs the time
+    /// and the memory, for a process that has bounds on both.
+    #[cfg(feature = "library")]
+    pub fn convert_into(data: &[u8], format: Format, dir: &std::path::Path) -> Result<()> {
+        if !format.is_converted() || data.len() as u64 > format.max_input() {
+            return Err(Error::TooBig);
+        }
+        convert::convert(data, format)?.save(dir).map_err(Error::from)
+    }
+
+    /// Opens what [`Book::convert_into`] wrote. `source` is the book's own file.
+    #[cfg(feature = "library")]
+    pub fn from_converted(source: impl Source + Send + Sync + 'static, dir: &std::path::Path) -> Result<Book> {
+        let conv = convert::Conv::load(dir).ok_or(Error::Damaged)?;
+        Ok(Book { src: Arc::new(source), kind: Kind::Converted(conv), words: OnceLock::new() })
+    }
+
     /// Opens a book straight from a file, its format told by its ending: no library or scan is needed.
     pub fn open_path(path: &std::path::Path) -> Result<Book> {
         let format = Format::of_path(path)?;
@@ -474,5 +491,25 @@ impl sanitize::Env for ConvEnv<'_> {
         let name = src.strip_prefix("images/")?;
         self.conv.images.iter().find(|i| i.name == name)?;
         Some(format!("wkres:images/{}", util::percent_encode_path(name)))
+    }
+}
+
+#[cfg(all(test, feature = "library"))]
+mod converted_tests {
+    use super::*;
+
+    #[test]
+    fn a_book_converted_elsewhere_opens_the_same() {
+        let text = b"# One\n\nFirst words.\n\n# Two\n\nMore words.\n".to_vec();
+        let format = Format::from_id("md").unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let out = dir.path().join("book");
+        Book::convert_into(&text, format, &out).unwrap();
+        let there = Book::from_converted(text.clone(), &out).unwrap();
+        let here = Book::open_bytes(text, format).unwrap();
+        assert_eq!(there.info().spine, here.info().spine);
+        assert_eq!(there.info().words, here.info().words);
+        drop(there);
+        assert!(!out.exists(), "the folder goes with the book");
     }
 }

@@ -282,3 +282,72 @@ impl<'a> Iterator for XmlEvents<'a> {
 pub(crate) fn attr_or_empty(attrs: &[markup::Attr<'_>], name: &str) -> String {
     markup::attr_local(attrs, name).unwrap_or_default()
 }
+
+/// The list of a converted book's parts, beside them in its folder.
+#[cfg(feature = "library")]
+const INDEX: &str = "book.json";
+
+#[cfg(feature = "library")]
+#[derive(serde::Serialize, serde::Deserialize)]
+struct Index {
+    title: String,
+    author: String,
+    language: String,
+    description: String,
+    date: String,
+    cover: String,
+    /// Each chapter's title and length.
+    chapters: Vec<(String, usize)>,
+    /// Each picture's name and length.
+    images: Vec<(String, usize)>,
+}
+
+#[cfg(feature = "library")]
+impl Conv {
+    /// Writes the whole book into `dir`, for [`Conv::load`] to read.
+    pub fn save(&mut self, dir: &std::path::Path) -> std::io::Result<()> {
+        self.spill(dir)?;
+        let index = Index {
+            title: self.title.clone(),
+            author: self.author.clone(),
+            language: self.language.clone(),
+            description: self.description.clone(),
+            date: self.date.clone(),
+            cover: self.cover.clone(),
+            chapters: self.chapters.iter().map(|c| (c.title.clone(), c.size)).collect(),
+            images: self.images.iter().map(|i| (i.name.clone(), i.size)).collect(),
+        };
+        std::fs::write(dir.join(INDEX), serde_json::to_vec(&index).map_err(std::io::Error::other)?)?;
+        // The folder is the reader's now.
+        std::mem::forget(self.spilled.take());
+        Ok(())
+    }
+
+    /// Reads a book [`Conv::save`] wrote. The folder goes when the book does.
+    pub fn load(dir: &std::path::Path) -> Option<Conv> {
+        let folder = Folder(dir.to_path_buf());
+        let index: Index = serde_json::from_slice(&std::fs::read(dir.join(INDEX)).ok()?).ok()?;
+        if index.chapters.len() > MAX_CHAPTERS || index.images.len() > MAX_IMAGES {
+            return None;
+        }
+        let images = index.images.into_iter().enumerate().map(|(n, (name, size))| {
+            let mut start = [0; 16];
+            let mut f = std::fs::File::open(dir.join(format!("i{n:05}.bin"))).ok()?;
+            let read = std::io::Read::read(&mut f, &mut start).ok()?;
+            let (mime, _) = image_type(&start[..read])?;
+            Some(Image { name, mime, data: Vec::new(), size })
+        });
+        Some(Conv {
+            title: index.title,
+            author: index.author,
+            language: index.language,
+            description: index.description,
+            date: index.date,
+            cover: index.cover,
+            chapters: index.chapters.into_iter().map(|(title, size)| Chapter { title, body: String::new(), size }).collect(),
+            images: images.collect::<Option<_>>()?,
+            spilled: Some(folder),
+            ..Conv::default()
+        })
+    }
+}

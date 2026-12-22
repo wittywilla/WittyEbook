@@ -11,7 +11,7 @@ use crate::host::{FileId, FileRef, HostSource, Hosting, ItemInfo};
 use crate::model::Fail;
 use std::sync::{Arc, Mutex};
 use tokio::sync::Semaphore;
-use witty_ebook::{Book, Format};
+use witty_ebook::{Book, Format, MAX_READ, Source};
 
 /// How many books are kept.
 const KEPT: usize = 3;
@@ -45,6 +45,10 @@ pub struct Books {
     kept: Mutex<Vec<Kept>>,
     /// One book is opened at a time: two readers asking for the same book wait for one opening.
     opening: tokio::sync::Mutex<()>,
+    /// One book is converted at a time. An EPUB doesn't wait for it.
+    converting: tokio::sync::Mutex<()>,
+    /// The program converting is done by. None: it is done here (tests).
+    worker: Option<std::path::PathBuf>,
     work: Semaphore,
 }
 
@@ -52,6 +56,25 @@ impl Default for Books {
     fn default() -> Self {
         Self::new(None)
     }
+}
+
+/// Copies a book's file beside its converted parts, for the worker, and hands the source back.
+fn copy<S: Source>(source: S, most: u64, dir: &std::path::Path, to: &std::path::Path) -> witty_ebook::Result<S> {
+    if source.len() > most {
+        return Err(witty_ebook::Error::TooBig);
+    }
+    std::fs::create_dir_all(dir)?;
+    let mut out = std::fs::File::create(to)?;
+    let (mut at, mut buf) = (0, vec![0; MAX_READ]);
+    while at < source.len() {
+        let n = source.read_at(at, &mut buf)?;
+        if n == 0 {
+            return Err(witty_ebook::Error::Damaged);
+        }
+        std::io::Write::write_all(&mut out, &buf[..n])?;
+        at += n as u64;
+    }
+    Ok(source)
 }
 
 /// The file of an item that is read as a book, and its format.
@@ -71,8 +94,34 @@ impl Books {
             opened: std::sync::atomic::AtomicU64::new(0),
             kept: Mutex::new(Vec::new()),
             opening: tokio::sync::Mutex::new(()),
+            converting: tokio::sync::Mutex::new(()),
+            worker: None,
             work: Semaphore::new(2),
         }
+    }
+
+    /// From now on books are converted in a child of `program`.
+    pub fn use_worker(&mut self, program: std::path::PathBuf) {
+        self.worker = Some(program);
+    }
+
+    /// Converts a book in the worker, one at a time, and opens what it wrote.
+    async fn converted<H: Hosting>(&self, program: &std::path::Path, source: HostSource<H>, format: Format, id: &str) -> Result<Book, Fail> {
+        let cache = self.cache.as_ref().ok_or_else(|| Fail::limit("there is nowhere to convert this book"))?;
+        let number = self.opened.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let (file, folder) = (cache.join(format!("b{number}.in")), cache.join(format!("b{number}")));
+        let (to, dir) = (file.clone(), cache.clone());
+        let source = tokio::task::spawn_blocking(move || copy(source, format.max_input(), &dir, &to))
+            .await
+            .map_err(Fail::failed)?
+            .map_err(|e| Fail::of_book(&e))?;
+        let done = crate::worker::convert(program, id, &file, &folder).await;
+        let _ = std::fs::remove_file(&file);
+        if let Err(e) = done {
+            let _ = std::fs::remove_dir_all(&folder);
+            return Err(e);
+        }
+        Book::from_converted(source, &folder).map_err(|e| Fail::of_book(&e))
     }
 
     fn find(&self, key: &Key) -> Option<Arc<Book>> {
@@ -108,11 +157,21 @@ impl Books {
         if let Some(b) = self.find(&key) {
             return Ok(b);
         }
-        let _one = self.opening.lock().await;
+        let program = self.worker.as_deref().filter(|_| format.is_converted());
+        let lock = if program.is_some() { &self.converting } else { &self.opening };
+        let Ok(_one) = tokio::time::timeout(crate::worker::TIMEOUT, lock.lock()).await else {
+            return Err(Fail::limit("another book is being read: try again in a moment"));
+        };
         if let Some(b) = self.find(&key) {
             return Ok(b);
         }
         let source = HostSource::new(host.clone(), FileId { item: item.id.clone(), index: file.index, scan: None }, file.size);
+        if let Some(program) = program {
+            let id = crate::formats::id_of(&file.name).or_else(|| crate::formats::id_of(&file.path)).ok_or_else(Fail::not_a_book)?;
+            let book = Arc::new(self.converted(program, source, format, id).await?);
+            self.keep(key, book.clone(), EPUB_WEIGHT);
+            return Ok(book);
+        }
         // A converted book is unpacked once and its chapters and pictures then live in files, so a big one costs memory only
         // while it is converted.
         let spill = format

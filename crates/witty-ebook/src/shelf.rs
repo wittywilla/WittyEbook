@@ -157,7 +157,15 @@ impl<'a> Seen<'a> {
     /// How far the person is: what the reader kept or what the host has, whichever is newer. A host that
     /// never saw them in it has no say.
     pub fn of(book: &'a Book, own: Option<&Place>) -> Self {
-        let share = |p: &Place| if p.done { Reading::Done } else if p.position > 0.0 || p.total > 0.0 { Reading::Begun(p.share()) } else { Reading::Not };
+        let share = |p: &Place| {
+            if p.done {
+                Reading::Done
+            } else if p.position > 0.0 || p.total > 0.0 {
+                Reading::Begun(p.share())
+            } else {
+                Reading::Not
+            }
+        };
         let (reading, at) = match own {
             Some(p) if book.host_at <= p.at => (share(p), p.at),
             _ => {

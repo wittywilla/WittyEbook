@@ -17,6 +17,19 @@ const SIDE: u32 = 1600;
 /// The most memory decoding a cover may take, in bytes.
 const MOST_DECODE: u64 = 96 << 20;
 
+/// The largest vector cover that is drawn, in bytes.
+const MOST_SVG: usize = 512 << 10;
+/// The most elements it may have.
+const MOST_ELEMENTS: usize = 4000;
+
+/// Whether a drawing is small enough to draw in a moment. What repeats other parts of itself can cost far more
+/// than its size says, so it isn't drawn.
+fn simple(data: &[u8]) -> bool {
+    let text = String::from_utf8_lossy(data).to_ascii_lowercase();
+    text.matches('<').count() <= MOST_ELEMENTS
+        && !["use", "filter", "pattern", "mask", "marker", "!entity"].iter().any(|t| text.contains(&format!("<{t}")) || text.contains(&format!(":{t}")))
+}
+
 /// The cover as the poster to put: its type and bytes. Nothing when it can't be read or drawn.
 pub fn fit(mime: &str, data: Vec<u8>) -> Option<(&'static str, Vec<u8>)> {
     let kept = match mime {
@@ -47,7 +60,18 @@ fn decode(data: &[u8]) -> Option<DynamicImage> {
 /// A vector picture drawn on white, at most [`SIDE`] pixels on a side. Nothing in it runs and nothing outside it is read.
 fn draw_svg(data: &[u8]) -> Option<DynamicImage> {
     use resvg::{tiny_skia, usvg};
-    let tree = usvg::Tree::from_data(data, &usvg::Options::default()).ok()?;
+    if data.len() > MOST_SVG || !simple(data) {
+        return None;
+    }
+    // Nothing a picture names is fetched: not a file, not one written into it.
+    let options = usvg::Options {
+        image_href_resolver: usvg::ImageHrefResolver {
+            resolve_data: Box::new(|_, _, _| None),
+            resolve_string: Box::new(|_, _| None),
+        },
+        ..usvg::Options::default()
+    };
+    let tree = usvg::Tree::from_data(data, &options).ok()?;
     let size = tree.size();
     let (w, h) = (size.width(), size.height());
     if !(w > 0.0 && h > 0.0) {
@@ -92,4 +116,20 @@ fn jpeg(mut img: DynamicImage) -> Option<(&'static str, Vec<u8>)> {
         img = img.thumbnail(w, h);
     }
     None
+}
+
+#[cfg(test)]
+mod svg_tests {
+    use super::*;
+
+    #[test]
+    fn a_drawing_reads_no_file_and_repeats_nothing() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("red.png");
+        image::RgbImage::from_pixel(8, 8, image::Rgb([255, 0, 0])).save(&file).unwrap();
+        let svg = format!(r#"<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><image href="{}" width="8" height="8"/></svg>"#, file.display());
+        let drawn = draw_svg(svg.as_bytes()).unwrap().to_rgb8();
+        assert!(drawn.pixels().all(|p| p.0 == [255, 255, 255]), "the file was read");
+        assert!(draw_svg(br##"<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><use href="#a"/></svg>"##).is_none());
+    }
 }
