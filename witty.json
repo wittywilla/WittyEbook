@@ -27,6 +27,16 @@
       "why": "Gets the person's handwriting and highlight choices from WittyInk, so one setting covers every reader."
     },
     {
+      "capability": "history.read",
+      "optional": true,
+      "why": "Shows on the shelf which books a person has begun or finished in another reader or app. Without it, the shelf knows only what was read here."
+    },
+    {
+      "capability": "history.write",
+      "optional": true,
+      "why": "Marks a book as finished or not read in the server's own history when a person says so on the shelf."
+    },
+    {
       "capability": "library.read",
       "why": "Finds a book's files and checks that a person may open the book before it shows or keeps anything for them."
     },
@@ -144,12 +154,19 @@
       {
         "type": "library.item.added",
         "wake": true,
-        "kinds": ["book"]
+        "kinds": [
+          "book"
+        ]
       },
       {
         "type": "library.item.changed",
         "wake": true,
-        "kinds": ["book"]
+        "kinds": [
+          "book"
+        ]
+      },
+      {
+        "type": "library.item.removed"
       }
     ]
   },
@@ -175,5 +192,10 @@
       "range": ">=1.0.0 <2.0.0",
       "optional": true
     }
-  ]
+  ],
+  "ui": {
+    "documents": [
+      "screens.json"
+    ]
+  }
 }

@@ -18,24 +18,31 @@
 
 //! WittyEbook, a module for WittyMediaServer (module API 7): the reader of books. It takes a book
 //! apart for the host (what it has, a chapter made safe, search), says which files are books and what
-//! they say about themselves, sets a book's cover as its poster, and keeps each person's notes and
-//! reader settings in a database of its own. It runs when something needs it and stops when idle.
+//! they say about themselves, sets a book's cover as its poster, draws the pages
+//! of a bookshelf, and keeps each person's notes, places and reader settings in a database of its own. It runs when something needs it and stops when idle.
 
 mod books;
 mod cover;
 mod define;
+mod export;
 mod formats;
 mod host;
 mod model;
 mod notes;
+mod places;
 mod prefs;
 mod reader;
 mod routes;
 mod scan;
+mod shelf;
+#[cfg(test)]
+mod shelf_tests;
+mod sources;
 mod state;
 mod store;
 #[cfg(test)]
 mod tests;
+mod this;
 
 use routes::App;
 use std::sync::Arc;
@@ -51,6 +58,7 @@ async fn forget(app: Arc<App>, event: Event) -> Result<(), Problem> {
 
 /// A book was added or changed: its cover becomes the item's poster.
 async fn item_changed(app: Arc<App>, cx: Cx, event: Event) -> Result<(), Problem> {
+    app.shelves.clear();
     match scan::on_item(&app.books, &routes::host(&cx), &event.data).await {
         Ok(scan::Cover::Refused) => tracing::debug!(cat = "library", "the server doesn't let the module set a book's picture yet"),
         Ok(_) => {}
@@ -72,7 +80,7 @@ async fn main() -> std::process::ExitCode {
     let app = Arc::new(App::new(state::State::new(witty::data())));
     // Each handler holds the app, and hands a copy to every call.
     let [a, b, c, d, e, f, g] = std::array::from_fn::<Arc<App>, 7, _>(|_| app.clone());
-    Module::new()
+    sources::register(Module::new(), &app)
         .routes(routes::router(app.clone()))
         .identify(|_, r: Identify| async move { Ok::<Identified, Problem>(scan::identify(&r)) })
         .describe(move |cx, r: Describe| {
@@ -83,6 +91,13 @@ async fn main() -> std::process::ExitCode {
         .event(events::LIBRARY_ITEM_ADDED, {
             let app = app.clone();
             move |cx, ev| item_changed(app.clone(), cx, ev)
+        })
+        .event(events::LIBRARY_ITEM_REMOVED, {
+            let app = app.clone();
+            move |_, _: Event| {
+                app.shelves.clear();
+                async { Ok(()) }
+            }
         })
         .event(events::LIBRARY_ITEM_CHANGED, move |cx, ev| item_changed(c.clone(), cx, ev))
         .backup(move |_| {

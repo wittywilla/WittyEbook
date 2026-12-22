@@ -2,17 +2,19 @@
 // Copyright (C) 2026 WittyWilla and contributors
 
 //! The module's routes (`api.json`). The host's own four (info, page, chapter, search: `x-witty-auth:
-//! host`) open a book for a reader; the person's (notes, settings, definitions) are called by the
+//! host`) open a book for a reader; the person's (notes, their place, settings, definitions) are called by the
 //! reader's view with `witty.call`, as the person looking at it.
 
 use crate::books::Books;
 use crate::define::{self, Cache, Dictionary, Online};
 use crate::host::{ClientHost, Hosting};
 use crate::model::{Fail, Who};
+use crate::places::Place;
+use crate::sources::Shelves;
 use crate::state::State;
-use crate::{notes, prefs, reader};
+use crate::{export, notes, prefs, reader, this};
 use bytes::Bytes;
-use serde_json::Value;
+use serde_json::{Value, json};
 use std::sync::Arc;
 use witty::{
     Cx,
@@ -30,6 +32,9 @@ pub const ROUTES: &[(&str, &str, &str)] = &[
     ("POST", "/reader/{item}/annotations", "addAnnotation"),
     ("PUT", "/reader/{item}/annotations/{id}", "updateAnnotation"),
     ("DELETE", "/reader/{item}/annotations/{id}", "removeAnnotation"),
+    ("GET", "/reader/{item}/notes.md", "exportNotes"),
+    ("GET", "/reader/{item}/place", "getPlace"),
+    ("PUT", "/reader/{item}/place", "putPlace"),
     ("GET", "/reader/settings", "getReaderSettings"),
     ("PUT", "/reader/settings", "putReaderSettings"),
     ("GET", "/reader/define", "define"),
@@ -43,13 +48,15 @@ pub struct App {
     pub books: Books,
     /// What the dictionary said lately.
     pub words: Cache,
+    /// The bookshelves people have open.
+    pub shelves: Shelves,
 }
 
 impl App {
     /// An app over the module's data folder.
     pub fn new(state: State) -> Self {
         let cache = state.cache_dir();
-        Self { state, books: Books::new(cache), words: Cache::default() }
+        Self { state, books: Books::new(cache), words: Cache::default(), shelves: Shelves::default() }
     }
 }
 
@@ -135,6 +142,60 @@ async fn delete_annotation(witty::web::State(app): AppState, cx: Cx, Path((item,
     Ok(reply(200, &notes::remove(&host(&cx), &*app.state.db()?, &who, &item, &id).await?))
 }
 
+/// GET /reader/{item}/notes.md: the person's notes in the book as Markdown, under the names of its chapters.
+pub async fn do_export<H: Hosting>(app: &App, host: &H, who: &Who, item: &str) -> Result<(String, String), Fail> {
+    let item = notes::item_id(item)?;
+    host.visible(item).await?;
+    let marks = this::marks(&app.state, &who.id, item)?;
+    // A book that can't be opened any more still gives its notes, under the chapters' numbers.
+    let info = reader::info(&app.books, host, item).await.unwrap_or_default();
+    let said = |name: &str| info[name].as_str().unwrap_or_default().to_owned();
+    let title = match said("title") {
+        t if t.is_empty() => host.item(item).await?.title,
+        t => t,
+    };
+    let text =
+        export::markdown(&title, &said("author"), &marks, |c| reader::chapter_name(&info, c).unwrap_or_else(|| this::chapter_words(c)));
+    Ok((export::file_name(&title), text))
+}
+
+async fn export_notes(witty::web::State(app): AppState, cx: Cx, Path(item): Path<String>) -> Result<Response, Fail> {
+    let (name, text) = do_export(&app, &host(&cx), &who(&cx)?, &item).await?;
+    let ascii: String = name.chars().map(|c| if c.is_ascii_graphic() && !matches!(c, '"' | '\\') || c == ' ' { c } else { '_' }).collect();
+    let as_file = format!("attachment; filename=\"{ascii}\"; filename*=UTF-8''{}", crate::sources::escape(&name));
+    let h = [
+        (header::CONTENT_TYPE, "text/markdown; charset=utf-8".to_owned()),
+        (header::CONTENT_DISPOSITION, as_file),
+        (header::CACHE_CONTROL, "no-store".to_owned()),
+        (header::X_CONTENT_TYPE_OPTIONS, "nosniff".to_owned()),
+    ];
+    Ok((StatusCode::OK, h, text).into_response())
+}
+
+/// GET /reader/{item}/place: where the person is in the book.
+pub async fn do_get_place<H: Hosting>(app: &App, host: &H, who: &Who, item: &str) -> Result<Value, Fail> {
+    let item = notes::item_id(item)?;
+    host.visible(item).await?;
+    Ok(json!({"place": app.state.db()?.place(&who.id, item)?}))
+}
+
+/// PUT /reader/{item}/place: the reader keeps where the person is.
+pub async fn do_put_place<H: Hosting>(app: &App, host: &H, who: &Who, item: &str, body: &[u8]) -> Result<Value, Fail> {
+    let item = notes::item_id(item)?;
+    let place: Place = serde_json::from_slice(body).ok().filter(Place::fits).ok_or_else(|| Fail::bad("that isn't a place in a book"))?;
+    host.visible(item).await?;
+    app.state.db()?.put_place(&who.id, item, &place)?;
+    Ok(json!({}))
+}
+
+async fn get_place(witty::web::State(app): AppState, cx: Cx, Path(item): Path<String>) -> Result<Response, Fail> {
+    Ok(reply(200, &do_get_place(&app, &host(&cx), &who(&cx)?, &item).await?))
+}
+
+async fn put_place(witty::web::State(app): AppState, cx: Cx, Path(item): Path<String>, body: Bytes) -> Result<Response, Fail> {
+    Ok(reply(200, &do_put_place(&app, &host(&cx), &who(&cx)?, &item, &body).await?))
+}
+
 async fn get_reader_settings(witty::web::State(app): AppState, cx: Cx) -> Result<Response, Fail> {
     let who = who(&cx)?;
     Ok(reply(200, &prefs::get(&host(&cx), &*app.state.db()?, &who).await?))
@@ -164,6 +225,8 @@ pub fn router(app: Arc<App>) -> Router {
         .route("/reader/{item}/search", get(reader_search))
         .route("/reader/{item}/annotations", get(list_annotations).post(add_annotation))
         .route("/reader/{item}/annotations/{id}", put(update_annotation).delete(delete_annotation))
+        .route("/reader/{item}/notes.md", get(export_notes))
+        .route("/reader/{item}/place", get(get_place).put(put_place))
         .route("/reader/settings", get(get_reader_settings).put(put_reader_settings))
         .route("/reader/define", get(define_word))
         .with_state(app)

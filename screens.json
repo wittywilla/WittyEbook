@@ -6,6 +6,751 @@
   },
   "pages": [
     {
+      "id": "wittyebook",
+      "kind": "custom",
+      "title": "Ebooks",
+      "icon": "book",
+      "scope": "wittyebook",
+      "when": {
+        "hasLibrary": "books"
+      },
+      "ttlSeconds": 10,
+      "description": "The bookshelf: what the person is reading, the next book of each series, and tabs for every book, what they are reading and have finished, series, authors and formats, each with search.",
+      "sections": [
+        {
+          "id": "continue",
+          "component": "Shelf",
+          "props": {
+            "title": "Continue reading",
+            "cardStyle": "book",
+            "detail": true,
+            "seeAll": "never",
+            "empty": "hide"
+          },
+          "source": {
+            "type": "wittyebook.books",
+            "show": "reading",
+            "library": "$of",
+            "limit": 20
+          }
+        },
+        {
+          "id": "next",
+          "component": "Shelf",
+          "props": {
+            "title": "Next in series",
+            "cardStyle": "book",
+            "seeAll": "never",
+            "empty": "hide"
+          },
+          "source": {
+            "type": "wittyebook.books",
+            "show": "next",
+            "library": "$of",
+            "limit": 20
+          }
+        },
+        {
+          "id": "tabs",
+          "component": "Tabs",
+          "props": {
+            "default": "all",
+            "style": "tabs"
+          },
+          "children": [
+            {
+              "id": "all",
+              "component": "Tab",
+              "props": {
+                "label": "All books",
+                "icon": "grid"
+              },
+              "children": [
+                {
+                  "id": "find-all-books",
+                  "component": "SearchBox",
+                  "props": {
+                    "placeholder": "Search by title, author or series",
+                    "target": "all-books"
+                  }
+                },
+                {
+                  "id": "filters-all-books",
+                  "component": "FilterBar",
+                  "props": {
+                    "target": "all-books",
+                    "fields": [
+                      "genre",
+                      "decade",
+                      "year"
+                    ],
+                    "sorts": [
+                      "title",
+                      "creator",
+                      "added",
+                      "released"
+                    ],
+                    "ownSorts": [
+                      {
+                        "value": "series",
+                        "label": "Series"
+                      },
+                      {
+                        "value": "read",
+                        "label": "Last read",
+                        "descFirst": true
+                      }
+                    ],
+                    "showCount": true
+                  }
+                },
+                {
+                  "id": "all-books",
+                  "component": "Grid",
+                  "props": {
+                    "title": "",
+                    "cardStyle": "book",
+                    "empty": "message",
+                    "emptyText": "No books here",
+                    "emptyHint": "Add books to a books library's folders, then scan it. EPUB, Kindle, Word and ten other formats are read here. If you are searching, change the search or the filters.",
+                    "emptyAction": {
+                      "label": "Open the library scan",
+                      "to": "/page/wittyebook-admin",
+                      "when": {
+                        "admin": true
+                      }
+                    }
+                  },
+                  "source": {
+                    "type": "wittyebook.books",
+                    "show": "all",
+                    "library": "$of",
+                    "filterable": true
+                  }
+                }
+              ]
+            },
+            {
+              "id": "new",
+              "component": "Tab",
+              "props": {
+                "label": "New",
+                "icon": "sparkles"
+              },
+              "children": [
+                {
+                  "id": "find-new-books",
+                  "component": "SearchBox",
+                  "props": {
+                    "placeholder": "Search the newest first",
+                    "target": "new-books"
+                  }
+                },
+                {
+                  "id": "new-books",
+                  "component": "Grid",
+                  "props": {
+                    "title": "",
+                    "cardStyle": "book",
+                    "empty": "message",
+                    "emptyText": "No books here",
+                    "emptyHint": "Add books to a books library's folders, then scan it. EPUB, Kindle, Word and ten other formats are read here.",
+                    "emptyAction": {
+                      "label": "Open the library scan",
+                      "to": "/page/wittyebook-admin",
+                      "when": {
+                        "admin": true
+                      }
+                    }
+                  },
+                  "source": {
+                    "type": "wittyebook.books",
+                    "show": "added",
+                    "library": "$of",
+                    "filterable": true
+                  }
+                }
+              ]
+            },
+            {
+              "id": "reading",
+              "component": "Tab",
+              "props": {
+                "label": "Reading",
+                "icon": "history"
+              },
+              "children": [
+                {
+                  "id": "find-reading-books",
+                  "component": "SearchBox",
+                  "props": {
+                    "placeholder": "Search what you are reading",
+                    "target": "reading-books"
+                  }
+                },
+                {
+                  "id": "reading-books",
+                  "component": "Grid",
+                  "props": {
+                    "title": "",
+                    "cardStyle": "book",
+                    "empty": "message",
+                    "emptyText": "Nothing begun",
+                    "emptyHint": "Open a book, and it shows here with how far you are."
+                  },
+                  "source": {
+                    "type": "wittyebook.books",
+                    "show": "reading",
+                    "library": "$of",
+                    "filterable": true
+                  }
+                }
+              ]
+            },
+            {
+              "id": "finished",
+              "component": "Tab",
+              "props": {
+                "label": "Finished",
+                "icon": "check"
+              },
+              "children": [
+                {
+                  "id": "find-finished-books",
+                  "component": "SearchBox",
+                  "props": {
+                    "placeholder": "Search what you have finished",
+                    "target": "finished-books"
+                  }
+                },
+                {
+                  "id": "finished-books",
+                  "component": "Grid",
+                  "props": {
+                    "title": "",
+                    "cardStyle": "book",
+                    "empty": "message",
+                    "emptyText": "Nothing finished yet",
+                    "emptyHint": "A book shows here when you reach its end, or mark it as finished."
+                  },
+                  "source": {
+                    "type": "wittyebook.books",
+                    "show": "finished",
+                    "library": "$of",
+                    "filterable": true
+                  }
+                }
+              ]
+            },
+            {
+              "id": "series",
+              "component": "Tab",
+              "props": {
+                "label": "Series",
+                "icon": "collection"
+              },
+              "children": [
+                {
+                  "id": "find-all-series",
+                  "component": "SearchBox",
+                  "props": {
+                    "placeholder": "Search the series",
+                    "target": "all-series"
+                  }
+                },
+                {
+                  "id": "all-series",
+                  "component": "Grid",
+                  "props": {
+                    "title": "",
+                    "cardStyle": "book",
+                    "empty": "message",
+                    "emptyText": "No series",
+                    "emptyHint": "A series shows here when its books say which one they are in."
+                  },
+                  "source": {
+                    "type": "wittyebook.groups",
+                    "by": "series",
+                    "library": "$of",
+                    "filterable": true
+                  }
+                }
+              ]
+            },
+            {
+              "id": "authors",
+              "component": "Tab",
+              "props": {
+                "label": "Authors",
+                "icon": "user"
+              },
+              "children": [
+                {
+                  "id": "find-all-authors",
+                  "component": "SearchBox",
+                  "props": {
+                    "placeholder": "Search the authors",
+                    "target": "all-authors"
+                  }
+                },
+                {
+                  "id": "all-authors",
+                  "component": "Grid",
+                  "props": {
+                    "title": "",
+                    "cardStyle": "book",
+                    "empty": "message",
+                    "emptyText": "No authors",
+                    "emptyHint": "They are read from the books when a library is scanned."
+                  },
+                  "source": {
+                    "type": "wittyebook.groups",
+                    "by": "author",
+                    "library": "$of",
+                    "filterable": true
+                  }
+                }
+              ]
+            },
+            {
+              "id": "formats",
+              "component": "Tab",
+              "props": {
+                "label": "Formats",
+                "icon": "folder"
+              },
+              "children": [
+                {
+                  "id": "all-formats",
+                  "component": "Grid",
+                  "props": {
+                    "title": "",
+                    "cardStyle": "book",
+                    "empty": "message",
+                    "emptyText": "No books here",
+                    "emptyHint": "Add books to a books library's folders, then scan it. EPUB, Kindle, Word and ten other formats are read here.",
+                    "emptyAction": {
+                      "label": "Open the library scan",
+                      "to": "/page/wittyebook-admin",
+                      "when": {
+                        "admin": true
+                      }
+                    }
+                  },
+                  "source": {
+                    "type": "wittyebook.groups",
+                    "by": "format",
+                    "library": "$of",
+                    "filterable": true
+                  }
+                }
+              ]
+            },
+            {
+              "id": "genres",
+              "component": "Tab",
+              "props": {
+                "label": "Genres",
+                "icon": "filter"
+              },
+              "children": [
+                {
+                  "id": "find-all-genres",
+                  "component": "SearchBox",
+                  "props": {
+                    "placeholder": "Search the genres",
+                    "target": "all-genres"
+                  }
+                },
+                {
+                  "id": "all-genres",
+                  "component": "Grid",
+                  "props": {
+                    "title": "",
+                    "cardStyle": "book",
+                    "empty": "message",
+                    "emptyText": "No genres",
+                    "emptyHint": "They are read from the books when a library is scanned."
+                  },
+                  "source": {
+                    "type": "wittyebook.groups",
+                    "by": "genre",
+                    "library": "$of",
+                    "filterable": true
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "wittyebook-book",
+      "kind": "custom",
+      "title": "{title}",
+      "icon": "book",
+      "scope": "wittyebook",
+      "ttlSeconds": 10,
+      "description": "One book: its cover, the buttons that read it, mark it as finished or not read and save its notes, what it is about, what is known of it, the rest of its series, and the person's notes in it. A file no reader here opens says so.",
+      "sections": [
+        {
+          "id": "book",
+          "component": "Shelf",
+          "props": {
+            "title": "",
+            "cardStyle": "book",
+            "cardSize": "l",
+            "detail": true,
+            "seeAll": "never",
+            "empty": "message",
+            "emptyText": "Choose a book from the shelf.",
+            "emptyAction": {
+              "label": "Back to the shelf",
+              "to": "/page/wittyebook"
+            }
+          },
+          "source": {
+            "type": "wittyebook.book",
+            "item": "$item"
+          }
+        },
+        {
+          "id": "about",
+          "component": "Hero",
+          "props": {
+            "title": "About it",
+            "style": "banner",
+            "autoAdvanceSec": 0,
+            "showSynopsis": true,
+            "maxItems": 8
+          },
+          "source": {
+            "type": "wittyebook.about",
+            "item": "$item"
+          }
+        },
+        {
+          "id": "facts",
+          "component": "List",
+          "props": {
+            "title": "Details",
+            "focusable": true
+          },
+          "source": {
+            "type": "wittyebook.facts",
+            "item": "$item"
+          }
+        },
+        {
+          "id": "more",
+          "component": "Shelf",
+          "props": {
+            "title": "More in this series",
+            "cardStyle": "book",
+            "seeAll": "never",
+            "empty": "hide"
+          },
+          "source": {
+            "type": "wittyebook.books",
+            "show": "series",
+            "item": "$item",
+            "limit": 60
+          }
+        },
+        {
+          "id": "notes",
+          "component": "List",
+          "props": {
+            "title": "Your notes",
+            "focusable": true,
+            "empty": "message",
+            "emptyText": "No notes yet. Bookmarks, highlights and handwriting you make while you read show here."
+          },
+          "source": {
+            "type": "wittyebook.notes",
+            "item": "$item"
+          }
+        }
+      ]
+    },
+    {
+      "id": "wittyebook-series",
+      "kind": "custom",
+      "title": "{title}",
+      "icon": "collection",
+      "scope": "wittyebook",
+      "when": {
+        "hasLibrary": "books"
+      },
+      "ttlSeconds": 10,
+      "description": "The books of one series, in its order. The page's address carries what it is (item), its name (name) and the library (of).",
+      "sections": [
+        {
+          "id": "find-series-books",
+          "component": "SearchBox",
+          "props": {
+            "placeholder": "Search these books",
+            "target": "series-books"
+          }
+        },
+        {
+          "id": "filters-series-books",
+          "component": "FilterBar",
+          "props": {
+            "target": "series-books",
+            "fields": [],
+            "sorts": [
+              "title",
+              "creator",
+              "added",
+              "released"
+            ],
+            "ownSorts": [
+              {
+                "value": "series",
+                "label": "Series"
+              },
+              {
+                "value": "read",
+                "label": "Last read",
+                "descFirst": true
+              }
+            ],
+            "showCount": true
+          }
+        },
+        {
+          "id": "series-books",
+          "component": "Grid",
+          "props": {
+            "title": "",
+            "cardStyle": "book",
+            "empty": "message",
+            "emptyText": "No books here",
+            "emptyHint": "Change the search or the filters to see more.",
+            "emptyAction": {
+              "label": "Back to the shelf",
+              "to": "/page/wittyebook"
+            }
+          },
+          "source": {
+            "type": "wittyebook.books",
+            "series": "$item",
+            "library": "$of",
+            "filterable": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "wittyebook-author",
+      "kind": "custom",
+      "title": "{title}",
+      "icon": "user",
+      "scope": "wittyebook",
+      "when": {
+        "hasLibrary": "books"
+      },
+      "ttlSeconds": 10,
+      "description": "One author's books: each series in its order, then the rest. The page's address carries what it is (item), its name (name) and the library (of).",
+      "sections": [
+        {
+          "id": "find-author-books",
+          "component": "SearchBox",
+          "props": {
+            "placeholder": "Search these books",
+            "target": "author-books"
+          }
+        },
+        {
+          "id": "filters-author-books",
+          "component": "FilterBar",
+          "props": {
+            "target": "author-books",
+            "fields": [],
+            "sorts": [
+              "title",
+              "creator",
+              "added",
+              "released"
+            ],
+            "ownSorts": [
+              {
+                "value": "series",
+                "label": "Series"
+              },
+              {
+                "value": "read",
+                "label": "Last read",
+                "descFirst": true
+              }
+            ],
+            "showCount": true
+          }
+        },
+        {
+          "id": "author-books",
+          "component": "Grid",
+          "props": {
+            "title": "",
+            "cardStyle": "book",
+            "empty": "message",
+            "emptyText": "No books here",
+            "emptyHint": "Change the search or the filters to see more.",
+            "emptyAction": {
+              "label": "Back to the shelf",
+              "to": "/page/wittyebook"
+            }
+          },
+          "source": {
+            "type": "wittyebook.books",
+            "author": "$item",
+            "library": "$of",
+            "filterable": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "wittyebook-format",
+      "kind": "custom",
+      "title": "{title}",
+      "icon": "folder",
+      "scope": "wittyebook",
+      "when": {
+        "hasLibrary": "books"
+      },
+      "ttlSeconds": 10,
+      "description": "The books of one format. The page's address carries what it is (item), its name (name) and the library (of).",
+      "sections": [
+        {
+          "id": "find-format-books",
+          "component": "SearchBox",
+          "props": {
+            "placeholder": "Search these books",
+            "target": "format-books"
+          }
+        },
+        {
+          "id": "filters-format-books",
+          "component": "FilterBar",
+          "props": {
+            "target": "format-books",
+            "fields": [],
+            "sorts": [
+              "title",
+              "creator",
+              "added",
+              "released"
+            ],
+            "ownSorts": [
+              {
+                "value": "series",
+                "label": "Series"
+              },
+              {
+                "value": "read",
+                "label": "Last read",
+                "descFirst": true
+              }
+            ],
+            "showCount": true
+          }
+        },
+        {
+          "id": "format-books",
+          "component": "Grid",
+          "props": {
+            "title": "",
+            "cardStyle": "book",
+            "empty": "message",
+            "emptyText": "No books here",
+            "emptyHint": "Change the search or the filters to see more.",
+            "emptyAction": {
+              "label": "Back to the shelf",
+              "to": "/page/wittyebook"
+            }
+          },
+          "source": {
+            "type": "wittyebook.books",
+            "format": "$item",
+            "library": "$of",
+            "filterable": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "wittyebook-genre",
+      "kind": "custom",
+      "title": "{title}",
+      "icon": "filter",
+      "scope": "wittyebook",
+      "when": {
+        "hasLibrary": "books"
+      },
+      "ttlSeconds": 10,
+      "description": "The books of one genre. The page's address carries what it is (item), its name (name) and the library (of).",
+      "sections": [
+        {
+          "id": "find-genre-books",
+          "component": "SearchBox",
+          "props": {
+            "placeholder": "Search these books",
+            "target": "genre-books"
+          }
+        },
+        {
+          "id": "filters-genre-books",
+          "component": "FilterBar",
+          "props": {
+            "target": "genre-books",
+            "fields": [],
+            "sorts": [
+              "title",
+              "creator",
+              "added",
+              "released"
+            ],
+            "ownSorts": [
+              {
+                "value": "series",
+                "label": "Series"
+              },
+              {
+                "value": "read",
+                "label": "Last read",
+                "descFirst": true
+              }
+            ],
+            "showCount": true
+          }
+        },
+        {
+          "id": "genre-books",
+          "component": "Grid",
+          "props": {
+            "title": "",
+            "cardStyle": "book",
+            "empty": "message",
+            "emptyText": "No books here",
+            "emptyHint": "Change the search or the filters to see more.",
+            "emptyAction": {
+              "label": "Back to the shelf",
+              "to": "/page/wittyebook"
+            }
+          },
+          "source": {
+            "type": "wittyebook.books",
+            "genre": "$item",
+            "library": "$of",
+            "filterable": true
+          }
+        }
+      ]
+    },
+    {
       "id": "wittyebook-admin",
       "kind": "custom",
       "title": "Books reader",
@@ -66,7 +811,424 @@
       ]
     }
   ],
+  "sources": [
+    {
+      "type": "wittyebook.books",
+      "label": "Books",
+      "description": "The books the person may open, each with its cover, who wrote it and how far they have read it. All of them, or a row: what they are reading (last read first), the next of each series, the newest, the finished, or the rest of a book's series. A profile that may not read is given none.",
+      "icon": "book",
+      "category": "",
+      "params": [
+        {
+          "name": "show",
+          "type": "enum",
+          "label": "Which",
+          "help": "Which of them.",
+          "default": "all",
+          "options": [
+            {
+              "value": "all",
+              "label": "All"
+            },
+            {
+              "value": "reading",
+              "label": "Being read"
+            },
+            {
+              "value": "next",
+              "label": "Next in series"
+            },
+            {
+              "value": "added",
+              "label": "Newest first"
+            },
+            {
+              "value": "finished",
+              "label": "Finished"
+            },
+            {
+              "value": "series",
+              "label": "The rest of a book's series"
+            }
+          ]
+        },
+        {
+          "name": "library",
+          "type": "string",
+          "label": "Library",
+          "help": "$of on the module's own pages; empty for every books library the person may open.",
+          "maxLength": 128
+        },
+        {
+          "name": "item",
+          "type": "string",
+          "label": "Book",
+          "help": "The book's item; $item on its page.",
+          "maxLength": 128
+        },
+        {
+          "name": "series",
+          "type": "string",
+          "label": "Series",
+          "help": "Only this series' (~none: those in none).",
+          "maxLength": 300
+        },
+        {
+          "name": "author",
+          "type": "string",
+          "label": "Author",
+          "help": "Only this person's (~none: those with none).",
+          "maxLength": 300
+        },
+        {
+          "name": "format",
+          "type": "enum",
+          "label": "Format",
+          "help": "Only this format.",
+          "options": [
+            {
+              "value": "",
+              "label": "Every format"
+            },
+            {
+              "value": "epub",
+              "label": "EPUB"
+            },
+            {
+              "value": "mobi",
+              "label": "Mobipocket"
+            },
+            {
+              "value": "azw",
+              "label": "Kindle (AZW)"
+            },
+            {
+              "value": "azw3",
+              "label": "Kindle (AZW3)"
+            },
+            {
+              "value": "pdb",
+              "label": "Palm"
+            },
+            {
+              "value": "fb2",
+              "label": "FictionBook"
+            },
+            {
+              "value": "docx",
+              "label": "Word"
+            },
+            {
+              "value": "odt",
+              "label": "OpenDocument"
+            },
+            {
+              "value": "doc",
+              "label": "Word 97"
+            },
+            {
+              "value": "rtf",
+              "label": "Rich Text"
+            },
+            {
+              "value": "md",
+              "label": "Markdown"
+            },
+            {
+              "value": "html",
+              "label": "Web page"
+            },
+            {
+              "value": "txt",
+              "label": "Text"
+            }
+          ],
+          "default": ""
+        },
+        {
+          "name": "genre",
+          "type": "string",
+          "label": "Genre",
+          "help": "Only this genre.",
+          "maxLength": 300
+        },
+        {
+          "name": "reading",
+          "type": "enum",
+          "label": "How far",
+          "help": "Only those read so far.",
+          "default": "",
+          "options": [
+            {
+              "value": "",
+              "label": "Any"
+            },
+            {
+              "value": "unread",
+              "label": "Not read"
+            },
+            {
+              "value": "reading",
+              "label": "Being read"
+            },
+            {
+              "value": "finished",
+              "label": "Finished"
+            }
+          ]
+        },
+        {
+          "name": "sort",
+          "type": "enum",
+          "label": "Order",
+          "help": "The order, unless the page's own is chosen.",
+          "default": "",
+          "options": [
+            {
+              "value": "",
+              "label": "The usual for these"
+            },
+            {
+              "value": "title",
+              "label": "Title"
+            },
+            {
+              "value": "author",
+              "label": "Author"
+            },
+            {
+              "value": "added",
+              "label": "Newest in the library"
+            },
+            {
+              "value": "year",
+              "label": "Year"
+            },
+            {
+              "value": "series",
+              "label": "Series"
+            },
+            {
+              "value": "read",
+              "label": "Last read"
+            }
+          ]
+        },
+        {
+          "name": "filterable",
+          "type": "bool",
+          "label": "Filterable",
+          "help": "Follows the search box and the filter bar of its page."
+        },
+        {
+          "name": "limit",
+          "type": "int",
+          "label": "At most",
+          "help": "How many at once.",
+          "default": 60,
+          "min": 1,
+          "max": 200
+        }
+      ],
+      "yields": [
+        "book"
+      ],
+      "cardStyle": "book",
+      "paged": true,
+      "seeAll": "/page/wittyebook",
+      "title": "Books"
+    },
+    {
+      "type": "wittyebook.groups",
+      "label": "Books by series, author, format or genre",
+      "description": "A card for each, with a cover, how many books it has and how many are finished; it opens its own page.",
+      "icon": "collection",
+      "category": "",
+      "params": [
+        {
+          "name": "by",
+          "type": "enum",
+          "label": "By",
+          "help": "What they are grouped by.",
+          "required": true,
+          "default": "series",
+          "options": [
+            {
+              "value": "series",
+              "label": "Series"
+            },
+            {
+              "value": "author",
+              "label": "Author"
+            },
+            {
+              "value": "format",
+              "label": "Format"
+            },
+            {
+              "value": "genre",
+              "label": "Genre"
+            }
+          ]
+        },
+        {
+          "name": "library",
+          "type": "string",
+          "label": "Library",
+          "help": "$of on the module's own pages; empty for every books library the person may open.",
+          "maxLength": 128
+        },
+        {
+          "name": "filterable",
+          "type": "bool",
+          "label": "Filterable",
+          "help": "Follows the search box and the filter bar of its page."
+        },
+        {
+          "name": "limit",
+          "type": "int",
+          "label": "At most",
+          "help": "How many at once.",
+          "default": 60,
+          "min": 1,
+          "max": 200
+        }
+      ],
+      "yields": [
+        "collection"
+      ],
+      "cardStyle": "book",
+      "paged": true,
+      "title": "Series"
+    },
+    {
+      "type": "wittyebook.book",
+      "label": "One book",
+      "description": "One card for the book, with the buttons that read it, mark it and save its notes. It says so when no reader here opens the file, and when the book is gone.",
+      "icon": "book",
+      "category": "",
+      "params": [
+        {
+          "name": "item",
+          "type": "string",
+          "label": "Book",
+          "help": "The book's item; $item on its page.",
+          "maxLength": 128
+        }
+      ],
+      "yields": [
+        "book",
+        "view"
+      ],
+      "cardStyle": "book",
+      "title": "Book"
+    },
+    {
+      "type": "wittyebook.about",
+      "label": "What a book is about",
+      "description": "Its description, a passage at a time.",
+      "icon": "info",
+      "category": "",
+      "params": [
+        {
+          "name": "item",
+          "type": "string",
+          "label": "Book",
+          "help": "The book's item; $item on its page.",
+          "maxLength": 128
+        }
+      ],
+      "yields": [
+        "view"
+      ],
+      "cardStyle": "landscape",
+      "title": "About it"
+    },
+    {
+      "type": "wittyebook.facts",
+      "label": "What is known of a book",
+      "description": "Rows: author, series, genres, year, language, length, format, size and how far it is read. Those that have a page open it.",
+      "icon": "list",
+      "category": "",
+      "params": [
+        {
+          "name": "item",
+          "type": "string",
+          "label": "Book",
+          "help": "The book's item; $item on its page.",
+          "maxLength": 128
+        }
+      ],
+      "yields": [
+        "view"
+      ],
+      "cardStyle": "tile",
+      "title": "Details"
+    },
+    {
+      "type": "wittyebook.notes",
+      "label": "Your notes in a book",
+      "description": "The person's own bookmarks, highlights and handwriting, each with a way to remove it, and a row that saves them as a file.",
+      "icon": "list",
+      "category": "",
+      "params": [
+        {
+          "name": "item",
+          "type": "string",
+          "label": "Book",
+          "help": "The book's item; $item on its page.",
+          "maxLength": 128
+        }
+      ],
+      "yields": [
+        "view"
+      ],
+      "cardStyle": "tile",
+      "paged": true,
+      "title": "Your notes"
+    }
+  ],
+  "commands": [
+    {
+      "op": "wittyebook:finish",
+      "label": "Mark as finished",
+      "description": "Marks the book (item) as finished for the person, here and in the server's history."
+    },
+    {
+      "op": "wittyebook:unread",
+      "label": "Mark as not read",
+      "description": "Forgets how far the person has read the book (item), here and in the server's history."
+    },
+    {
+      "op": "wittyebook:note.remove",
+      "label": "Remove a note",
+      "description": "Removes one of the person's own notes in the book (item).",
+      "params": [
+        {
+          "name": "note",
+          "type": "string",
+          "label": "Note",
+          "help": "The note's number.",
+          "required": true,
+          "maxLength": 20
+        }
+      ]
+    }
+  ],
   "navigation": [
+    {
+      "id": "wittyebook",
+      "label": "Ebooks",
+      "icon": "book",
+      "type": "page",
+      "page": "wittyebook",
+      "when": {
+        "hasLibrary": "books"
+      },
+      "placement": {
+        "phone": "more"
+      }
+    },
     {
       "id": "wittyebook-admin",
       "label": "Books reader",

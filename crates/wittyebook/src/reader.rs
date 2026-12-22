@@ -38,6 +38,21 @@ fn flatten(entries: &[TocEntry], depth: usize, out: &mut Vec<Value>) {
     }
 }
 
+/// The name of a chapter by its number in the spine, from what [`info`] says: its own entry in the contents, or the last
+/// one before it.
+pub fn chapter_name(info: &Value, chapter: i64) -> Option<String> {
+    let spine = info["spine"].as_array()?;
+    let toc = info["toc"].as_array()?;
+    let place = |href: &str| spine.iter().position(|s| s.as_str() == Some(href.split('#').next().unwrap_or(href)));
+    let at = usize::try_from(chapter).ok()?;
+    let named = toc.iter().filter_map(|e| Some((place(e["href"].as_str()?)?, e["title"].as_str()?.trim())));
+    let (_, title) = named.filter(|(i, t)| *i <= at && !t.is_empty()).fold(None, |best: Option<(usize, &str)>, x| match best {
+        Some(b) if b.0 >= x.0 => Some(b),
+        _ => Some(x),
+    })?;
+    Some(title.to_owned())
+}
+
 /// GET /reader/{item}/info: `{spine, toc, words, title, author, language}`.
 pub async fn info<H: Hosting>(books: &Books, host: &H, id: &str) -> Result<Value, Fail> {
     let it = book_item(host, id).await?;

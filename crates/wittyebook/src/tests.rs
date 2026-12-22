@@ -573,8 +573,8 @@ async fn a_book_holds_20000_notes() {
     assert_eq!(notes::MOST_NOTES, 20_000);
     // One note short of the most: put in directly, as the route would 20,000 times.
     {
-        let n = crate::store::Note { item_id: 5, kind: "bookmark".into(), ..Default::default() };
-        let c = db.count("1", 5).unwrap();
+        let n = crate::store::Note { item_id: "5".into(), kind: "bookmark".into(), ..Default::default() };
+        let c = db.count("1", "5").unwrap();
         assert_eq!(c, 0);
         db.add_many("1", &n, notes::MOST_NOTES).unwrap();
     }
@@ -596,15 +596,15 @@ async fn an_account_that_goes_takes_its_notes_and_settings() {
     notes::add(&host, &db, &who(2), "5", br#"{"kind":"bookmark"}"#).await.unwrap();
     prefs::put(&host, &db, &who(1), br#"{"values":{"pen":1}}"#).await.unwrap();
     state.heard(witty::events::USER_DELETED, &json!({"user": "1"})).unwrap();
-    assert_eq!(db.count("1", 5).unwrap(), 0);
-    assert_eq!(db.count("2", 5).unwrap(), 1, "somebody else's stay");
+    assert_eq!(db.count("1", "5").unwrap(), 0);
+    assert_eq!(db.count("2", "5").unwrap(), 1, "somebody else's stay");
     assert_eq!(prefs::get(&host, &db, &who(1)).await.unwrap()["values"], json!({}));
     // A backup, a quiet and a restore leave the folder whole.
     state.flush().unwrap();
     state.quiesce().unwrap();
     assert_eq!(state.db().err().unwrap().status, 503);
     state.restore();
-    assert_eq!(state.db().unwrap().count("2", 5).unwrap(), 1);
+    assert_eq!(state.db().unwrap().count("2", "5").unwrap(), 1);
 }
 
 // ---- settings ------------------------------------------------------------------------------
