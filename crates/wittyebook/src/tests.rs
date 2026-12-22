@@ -126,11 +126,16 @@ fn epub_with_cover(title: &str, cover: Vec<u8>) -> Vec<u8> {
 }
 
 fn epub(title: &str, cover: Option<&[u8]>) -> Vec<u8> {
+    epub_turning(title, cover, "")
+}
+
+/// The same, with more said on its spine.
+fn epub_turning(title: &str, cover: Option<&[u8]>, spine: &str) -> Vec<u8> {
     let container = br#"<?xml version="1.0"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles></container>"#;
     let cover_item =
         if cover.is_some() { r#"<item id="cv" href="cover.png" media-type="image/png" properties="cover-image"/>"# } else { "" };
     let opf = format!(
-        r#"<?xml version="1.0"?><package version="3.0" xmlns="http://www.idpf.org/2007/opf" unique-identifier="id"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>{title}</dc:title><dc:creator>Some One</dc:creator><dc:language>en</dc:language><dc:date>2019-05-01</dc:date></metadata><manifest><item id="ncx" href="toc.ncx" media-type="application/x-dtbncx+xml"/><item id="c1" href="one.xhtml" media-type="application/xhtml+xml"/><item id="c2" href="two.xhtml" media-type="application/xhtml+xml"/>{cover_item}</manifest><spine toc="ncx"><itemref idref="c1"/><itemref idref="c2"/></spine></package>"#
+        r#"<?xml version="1.0"?><package version="3.0" xmlns="http://www.idpf.org/2007/opf" unique-identifier="id"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>{title}</dc:title><dc:creator>Some One</dc:creator><dc:language>en</dc:language><dc:date>2019-05-01</dc:date></metadata><manifest><item id="ncx" href="toc.ncx" media-type="application/x-dtbncx+xml"/><item id="c1" href="one.xhtml" media-type="application/xhtml+xml"/><item id="c2" href="two.xhtml" media-type="application/xhtml+xml"/>{cover_item}</manifest><spine toc="ncx"{spine}><itemref idref="c1"/><itemref idref="c2"/></spine></package>"#
     );
     let ncx = r##"<?xml version="1.0"?><ncx xmlns="http://www.daisy.org/z3986/2005/ncx/"><navMap><navPoint id="a"><navLabel><text>Chapter one</text></navLabel><content src="one.xhtml"/><navPoint id="a2"><navLabel><text>A section</text></navLabel><content src="one.xhtml#sec"/></navPoint></navPoint><navPoint id="b"><navLabel><text>Chapter two</text></navLabel><content src="two.xhtml"/></navPoint></navMap></ncx>"##;
     let one = r##"<html xmlns="http://www.w3.org/1999/xhtml"><head><title>One</title><script>alert(1)</script></head><body onload="x()"><h1 id="sec">Chapter one</h1><p>Some made-up words about a lighthouse keeper, and the lantern.<a href="two.xhtml#n1">1</a></p><script>alert(2)</script></body></html>"##;
@@ -758,6 +763,11 @@ async fn a_book_describes_itself_from_its_start() {
         let w = host.0.lock().unwrap();
         assert!(w.scan_reads > 0, "the scan's own way in is asked first");
     }
+    // Pages that turn right to left are said so.
+    assert!(!d.fields.contains_key("reading"));
+    let turned = epub_turning("A Made-up Tale", None, r#" page-progression-direction="rtl""#);
+    host.add("9", "book", "back.epub", "back", turned);
+    assert_eq!(described(&host, "9").await.fields["reading"], "rtl");
     // A text book keeps no details but its words: nothing to say, and the file's name stays.
     host.add("2", "book", "plain.txt", "plain", b"Some words.".to_vec());
     let d = described(&host, "2").await;

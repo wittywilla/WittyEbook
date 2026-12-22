@@ -169,6 +169,8 @@ pub struct Details {
     pub description: String,
     /// The publication date as the book writes it ("" when none).
     pub date: String,
+    /// `rtl` when the book's pages turn right to left, else "".
+    pub direction: &'static str,
 }
 
 impl Details {
@@ -234,10 +236,17 @@ pub fn details(source: &dyn Source, format: Format) -> Result<Details> {
     guarded(|| {
         if format == Format::Epub {
             let e = epub::Epub::open(source)?;
-            return Ok(Details { title: e.title, author: e.author, language: e.language, description: e.description, date: e.date });
+            return Ok(Details {
+                title: e.title,
+                author: e.author,
+                language: e.language,
+                description: e.description,
+                date: e.date,
+                direction: e.direction,
+            });
         }
         let c = convert::details(source, format)?;
-        Ok(Details { title: c.title, author: c.author, language: c.language, description: c.description, date: c.date })
+        Ok(Details { title: c.title, author: c.author, language: c.language, description: c.description, date: c.date, direction: "" })
     })
 }
 
