@@ -484,7 +484,7 @@ fn db() -> (tempfile::TempDir, Db) {
 }
 
 fn who(id: i64) -> Who {
-    Who { id }
+    Who { id: id.to_string() }
 }
 
 #[tokio::test(flavor = "current_thread")]
@@ -569,9 +569,9 @@ async fn a_book_holds_20000_notes() {
     // One note short of the most: put in directly, as the route would 20,000 times.
     {
         let n = crate::store::Note { item_id: 5, kind: "bookmark".into(), ..Default::default() };
-        let c = db.count(1, 5).unwrap();
+        let c = db.count("1", 5).unwrap();
         assert_eq!(c, 0);
-        db.add_many(1, &n, notes::MOST_NOTES).unwrap();
+        db.add_many("1", &n, notes::MOST_NOTES).unwrap();
     }
     let r = notes::add(&host, &db, &who(1), "5", br#"{"kind":"bookmark"}"#).await;
     assert_eq!(code(&r), (413, "WM4018"));
@@ -590,16 +590,16 @@ async fn an_account_that_goes_takes_its_notes_and_settings() {
     notes::add(&host, &db, &who(1), "5", br#"{"kind":"bookmark"}"#).await.unwrap();
     notes::add(&host, &db, &who(2), "5", br#"{"kind":"bookmark"}"#).await.unwrap();
     prefs::put(&host, &db, &who(1), br#"{"values":{"pen":1}}"#).await.unwrap();
-    state.heard(witty::events::USER_DELETED, &json!({"user": 1})).unwrap();
-    assert_eq!(db.count(1, 5).unwrap(), 0);
-    assert_eq!(db.count(2, 5).unwrap(), 1, "somebody else's stay");
+    state.heard(witty::events::USER_DELETED, &json!({"user": "1"})).unwrap();
+    assert_eq!(db.count("1", 5).unwrap(), 0);
+    assert_eq!(db.count("2", 5).unwrap(), 1, "somebody else's stay");
     assert_eq!(prefs::get(&host, &db, &who(1)).await.unwrap()["values"], json!({}));
     // A backup, a quiet and a restore leave the folder whole.
     state.flush().unwrap();
     state.quiesce().unwrap();
     assert_eq!(state.db().err().unwrap().status, 503);
     state.restore();
-    assert_eq!(state.db().unwrap().count(2, 5).unwrap(), 1);
+    assert_eq!(state.db().unwrap().count("2", 5).unwrap(), 1);
 }
 
 // ---- settings ------------------------------------------------------------------------------
@@ -642,13 +642,13 @@ async fn the_study_tools_are_wittyinks_and_the_reader_works_without_it() {
     let got = prefs::put(&host, &db, &me, put.to_string().as_bytes()).await.unwrap();
     assert_eq!(got["values"]["layout"], "book");
     assert!(got["values"].get("pressure").is_none());
-    assert!(db.settings(1).unwrap().unwrap().find("pressure").is_none(), "the module keeps none of them");
+    assert!(db.settings("1").unwrap().unwrap().find("pressure").is_none(), "the module keeps none of them");
     // With it, they go there and come back with the module's own, and are not kept here.
     host.0.lock().unwrap().ink = Some(BTreeMap::new());
     let got = prefs::put(&host, &db, &me, put.to_string().as_bytes()).await.unwrap();
     assert_eq!((got["values"]["pressure"].clone(), got["values"]["meaningYellow"].clone()), (json!(false), json!("key")));
     assert_eq!(got["values"]["snap"], true, "the defaults of the rest");
-    assert!(db.settings(1).unwrap().unwrap().find("meaningYellow").is_none());
+    assert!(db.settings("1").unwrap().unwrap().find("meaningYellow").is_none());
     let read = prefs::get(&host, &db, &me).await.unwrap();
     assert_eq!(read["values"]["pressure"], false);
     assert_eq!(read["values"]["layout"], "book");
@@ -736,7 +736,13 @@ fn every_book_format_is_claimed_and_nothing_else() {
 }
 
 async fn described(host: &Fake, id: &str) -> witty::module::Described {
-    scan::describe(&Books::default(), host, &Describe { item: id.into(), library: "7".into(), kind: "book".into() }).await.unwrap()
+    scan::describe(
+        &Books::default(),
+        host,
+        &Describe { item: id.into(), library: "7".into(), kind: "book".into(), path: "book.epub".into() },
+    )
+    .await
+    .unwrap()
 }
 
 #[tokio::test(flavor = "current_thread")]

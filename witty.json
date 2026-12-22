@@ -6,8 +6,7 @@
   "publisher": "wittywilla",
   "license": "AGPL-3.0-or-later",
   "repo": "wittywilla/WittyEbook",
-  "status": "incomplete",
-  "statusNote": "Marked incomplete until the coming Module API 7 revision: a book's cover is set only where the server lets a module set the pictures of items it claims, and the server doesn't yet send reader page, chapter and search calls to a module that takes books apart (extends.readers book: true).",
+  "status": "beta",
   "api": "7",
   "server": ">=0.10.0-alpha <0.11.0",
   "summary": "A reader for books: EPUB, Kindle, FictionBook, Word, OpenDocument, RTF, Markdown, web pages and text, with notes, handwriting and definitions.",
@@ -100,7 +99,8 @@
           "html",
           "txt"
         ],
-        "view": "read"
+        "view": "read",
+        "book": true
       }
     ],
     "scan": {
@@ -143,11 +143,13 @@
       },
       {
         "type": "library.item.added",
-        "wake": true
+        "wake": true,
+        "kinds": ["book"]
       },
       {
         "type": "library.item.changed",
-        "wake": true
+        "wake": true,
+        "kinds": ["book"]
       }
     ]
   },

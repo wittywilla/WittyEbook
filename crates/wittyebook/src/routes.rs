@@ -55,7 +55,7 @@ impl App {
 
 /// Who is asking, from what the host said with the call.
 pub fn who(cx: &Cx) -> Result<Who, Fail> {
-    cx.person().map(|p| Who { id: p.id }).ok_or_else(|| Fail::new(401, "EBOOK401", "sign in first"))
+    cx.person().map(|p| Who { id: p.id.clone() }).ok_or_else(|| Fail::new(401, "EBOOK401", "sign in first"))
 }
 
 /// The server, as the module and as the person who asked.

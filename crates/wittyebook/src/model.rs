@@ -11,8 +11,8 @@ use witty::{
 /// Who is asking, as the server said.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Who {
-    /// The account's number.
-    pub id: i64,
+    /// The account's id, as the server names it.
+    pub id: String,
 }
 
 /// A refusal: the status, and the words for the person.

@@ -21,6 +21,7 @@ try {
   document.documentElement.dataset.mode = witty.hello.theme?.mode ?? 'dark'
   witty.on('theme.changed', (t: { mode?: string }) => { if (t?.mode) document.documentElement.dataset.mode = t.mode })
   const host = await adaptHost(witty, await readerHost(witty))
+  if (host.failure) throw new Error([host.failure.message, host.failure.fix].filter(Boolean).join(' '))
   if (!host.epub) throw new Error('This book has no chapters to read.')
   root.render(<HostContext.Provider value={host}><EpubReader /></HostContext.Provider>)
 } catch (e) {

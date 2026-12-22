@@ -105,9 +105,8 @@ impl State {
 
     /// An event of the server's: an account that goes takes its notes and settings with it.
     pub fn heard(&self, kind: &str, data: &Value) -> Result<(), Fail> {
-        let number = |k: &str| data.get(k).and_then(Value::as_i64).filter(|&n| n > 0);
         if kind == witty::events::USER_DELETED
-            && let Some(user) = number("user")
+            && let Some(user) = data.get("user").and_then(Value::as_str).filter(|u| !u.is_empty())
         {
             self.db()?.forget_user(user)?;
             tracing::info!(cat = "library", user, "an account's notes went with it");
