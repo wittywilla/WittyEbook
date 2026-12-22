@@ -106,7 +106,13 @@ impl Books {
     }
 
     /// Converts a book in the worker, one at a time, and opens what it wrote.
-    async fn converted<H: Hosting>(&self, program: &std::path::Path, source: HostSource<H>, format: Format, id: &str) -> Result<Book, Fail> {
+    async fn converted<H: Hosting>(
+        &self,
+        program: &std::path::Path,
+        source: HostSource<H>,
+        format: Format,
+        id: &str,
+    ) -> Result<Book, Fail> {
         let cache = self.cache.as_ref().ok_or_else(|| Fail::limit("there is nowhere to convert this book"))?;
         let number = self.opened.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let (file, folder) = (cache.join(format!("b{number}.in")), cache.join(format!("b{number}")));
