@@ -1,27 +1,24 @@
 {
   "name": "@wittywilla/wittyebook",
-  "version": "0.5.0",
-  "description": "A reader for reflowable ebooks (EPUB): book view, typography, highlights, notes, handwriting with pen pressure, search and read aloud.",
+  "version": "0.6.0-alpha",
+  "description": "The reader view of WittyEbook: the pages of a book, typography, highlights, notes, handwriting with pen pressure, search and read aloud, as a view of module API 7.",
   "license": "AGPL-3.0-or-later",
   "author": "WittyWilla (https://github.com/wittywilla)",
   "type": "module",
-  "main": "./index.ts",
-  "exports": {
-    ".": "./index.ts",
-    "./*.css": "./*.css"
-  },
   "scripts": {
-    "build:bundle": "node ${WITTYMODULE:-../WittyModule}/kit/web/build-bundle.mjs .",
-    "test": "node sdui/kit/write-sdui.mjs --check sdui.json && node --experimental-strip-types --test scripts/test-web.mjs turnKeys.test.mjs"
+    "build": "node scripts/build.mjs",
+    "pretest": "npm run build",
+    "test": "node --experimental-strip-types --test scripts/test-web.mjs web/read/turnKeys.test.mjs web/read/links.test.mjs web/read/locator.test.mjs web/read/chapterBox.test.mjs web/read/bookChoices.test.mjs web/read/witty-reader.test.mjs",
+    "browser": "node scripts/browser.mjs"
   },
   "repository": "github:wittywilla/WittyEbook",
-  "peerDependencies": {
-    "react": ">=18"
-  },
+  "private": true,
   "dependencies": {
-    "@wittywilla/wittyink": "github:wittywilla/WittyInk#v0.5.0"
+    "@wittywilla/wittyink": "git+https://github.com/wittywilla/WittyInk.git#88174ae5f6557ee1f3c6462cfdf225af481a9fba",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
   },
   "devDependencies": {
-    "vite": "^8.3.5"
+    "esbuild": "^0.28.2"
   }
 }

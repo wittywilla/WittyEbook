@@ -1,0 +1,1859 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "WittyEbook",
+    "version": "1.0.0"
+  },
+  "paths": {
+    "/reader/{item}/info": {
+      "get": {
+        "operationId": "readerInfo",
+        "summary": "What a book has, for the reader.",
+        "description": "The chapters in reading order (the paths readerChapter takes), the table of contents (a level of depth is two spaces in the title; `href` is a chapter's path, with `#` and a place in it when the entry names one), the words in each chapter, and the book's title (the item's when the book says none), author and language. Called by the host when a reader opens the book.",
+        "x-witty-auth": "host",
+        "parameters": [
+          {
+            "name": "item",
+            "in": "path",
+            "required": true,
+            "description": "The item: a book.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The book.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BookInfo"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such item, or not a book this reader reads (code WM4019).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The book is locked (copy protection or a password), too large or can't be read; the words say which.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The server failed.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/reader/{item}/pages/{n}": {
+      "get": {
+        "operationId": "readerPage",
+        "summary": "A page picture: books of text have none.",
+        "description": "Always answered with 409 and code WM4016: a book of text is read by chapter.",
+        "x-witty-auth": "host",
+        "parameters": [
+          {
+            "name": "item",
+            "in": "path",
+            "required": true,
+            "description": "The item: a book.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "n",
+            "in": "path",
+            "required": true,
+            "description": "The page, from 0.",
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A page picture. Never sent for a book of text, which has none (409); the answer is what a reader of page pictures has.",
+            "content": {
+              "image/png": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              },
+              "image/jpeg": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such item, or not a book this reader reads (code WM4019).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Not for this kind of book (code WM4016).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The server failed.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/reader/{item}/chapter": {
+      "get": {
+        "operationId": "readerChapter",
+        "summary": "A chapter's HTML, made safe.",
+        "description": "The body of the chapter only: no script, frame, form or handler, its styles in one style element (the page's colours and fonts are the reader's), its pictures and fonts inline as data, and its links to other chapters as paths in the book (as `info` has them, with the `#` part). At most 8 MB.",
+        "x-witty-auth": "host",
+        "parameters": [
+          {
+            "name": "item",
+            "in": "path",
+            "required": true,
+            "description": "The item: a book.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "path",
+            "in": "query",
+            "required": true,
+            "description": "The chapter's path, as `info` gives it in `spine`.",
+            "schema": {
+              "type": "string",
+              "maxLength": 4096
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The chapter.",
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No path was given.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such item, not a book this reader reads, or no such chapter.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The book is locked, too large or can't be read; the words say which.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The server failed.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/reader/{item}/search": {
+      "get": {
+        "operationId": "readerSearch",
+        "summary": "Finds words in a book.",
+        "description": "At most 200 hits, in reading order, each with the chapter's place in the spine, a snippet, the matched text and a little before it. An empty question has no hits.",
+        "x-witty-auth": "host",
+        "parameters": [
+          {
+            "name": "item",
+            "in": "path",
+            "required": true,
+            "description": "The item: a book.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": true,
+            "description": "What to find, at most 200 characters.",
+            "schema": {
+              "type": "string",
+              "maxLength": 200
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The hits.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SearchHits"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such item, or not a book this reader reads.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The book is locked, too large or can't be read.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The server failed.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/reader/{item}/annotations": {
+      "get": {
+        "operationId": "listAnnotations",
+        "summary": "The person's notes in a book.",
+        "description": "Bookmarks, highlights and handwriting, in reading order.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "item",
+            "in": "path",
+            "required": true,
+            "description": "The item: a book.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The notes.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Notes"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody is signed in.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such book, or not this person's to open.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The server failed.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "addAnnotation",
+        "summary": "Adds a note.",
+        "description": "A bookmark, a highlight (found again by its quote and the text around it) or ink. At most 20,000 a person in a book (413, code WM4018), ink at most 256 KB (413, WM4018).",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "item",
+            "in": "path",
+            "required": true,
+            "description": "The item: a book.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "The note.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewNote"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The note, with its number and time.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NoteMade"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The note can't be read: its kind, colour or ink is wrong.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody is signed in.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such book, or not this person's to open.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "A limit of the reader (code WM4018).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The server failed.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/reader/{item}/annotations/{id}": {
+      "put": {
+        "operationId": "updateAnnotation",
+        "summary": "Changes a note's colour and words.",
+        "description": "Nothing else of a note changes.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "item",
+            "in": "path",
+            "required": true,
+            "description": "The item: a book.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "The note's number.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "The new colour and words.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NotePatch"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Empty"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The colour is wrong.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody is signed in.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such note of this person's in this book.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The server failed.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "removeAnnotation",
+        "summary": "Removes a note.",
+        "description": "One of the person's own.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "item",
+            "in": "path",
+            "required": true,
+            "description": "The item: a book.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "The note's number.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Empty"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody is signed in.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such note of this person's in this book.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The server failed.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/reader/settings": {
+      "get": {
+        "operationId": "getReaderSettings",
+        "summary": "The person's reader settings.",
+        "description": "The rows of the Books settings page as the server has them, with what the reader keeps besides (its pen, colour names, and the choices made for one book, by the book's key).",
+        "x-witty-auth": "user",
+        "responses": {
+          "200": {
+            "description": "The settings.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReaderSettings"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody is signed in.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The server failed.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "operationId": "putReaderSettings",
+        "summary": "Keeps the person's reader settings.",
+        "description": "Replaces what the reader kept; the page's rows go to the person's settings on the server. At most 16 KB written out (413, code WM4018).",
+        "x-witty-auth": "user",
+        "requestBody": {
+          "required": true,
+          "description": "The settings.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReaderSettings"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Empty"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The body can't be read.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody is signed in.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "More than 16 KB (code WM4018).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The server failed.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/reader/define": {
+      "get": {
+        "operationId": "define",
+        "summary": "A word's definitions.",
+        "description": "Looked up in a free online dictionary by the module; the word is the one thing sent. Up to three senses for each part of speech. A word the dictionary doesn't know is an empty list. 404 with code WM4017 when an administrator has the dictionary off.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "word",
+            "in": "query",
+            "required": true,
+            "description": "One word, at most 40 characters.",
+            "schema": {
+              "type": "string",
+              "maxLength": 200
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The definitions.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Definitions"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Not one word.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody is signed in.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "There is no dictionary (code WM4017).",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "The dictionary did not answer.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The server failed.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/reader/{item}/place": {
+      "get": {
+        "operationId": "getPlace",
+        "summary": "Where the person is in a book.",
+        "description": "What the reader kept last.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "item",
+            "in": "path",
+            "required": true,
+            "description": "The item: a book.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The place.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlaceAnswer"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody is signed in.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such book, or not this person's to open.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The server failed.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "operationId": "putPlace",
+        "summary": "Keeps where the person is.",
+        "description": "The reader sends it as the person reads; the shelf shows it.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "item",
+            "in": "path",
+            "required": true,
+            "description": "The item: a book.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "The place.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Place"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Done.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Empty"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The body isn't a place.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody is signed in.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such book, or not this person's to open.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The server failed.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/reader/{item}/notes.md": {
+      "get": {
+        "operationId": "exportNotes",
+        "summary": "The person's notes as Markdown.",
+        "description": "Their highlights with what they wrote, their bookmarks and where their handwriting is, in the order of the book.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "item",
+            "in": "path",
+            "required": true,
+            "description": "The item: a book.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The notes, as a file.",
+            "content": {
+              "text/markdown": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody is signed in.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such book, or not this person's to open.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The server failed.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/kept": {
+      "get": {
+        "operationId": "exportKept",
+        "summary": "What the person keeps, to take elsewhere.",
+        "description": "Only of books they may open now.",
+        "x-witty-auth": "user",
+        "x-witty-max-answer": "32MB",
+        "responses": {
+          "200": {
+            "description": "By item.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "items"
+                  ],
+                  "properties": {
+                    "items": {
+                      "type": "object",
+                      "description": "By item id: `bookmarks`, `notes` and `reading`, as in a file of notes (docs/DATA.md)."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody is signed in.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not this person's to read.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The server failed.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "importKept",
+        "summary": "Takes in what was exported.",
+        "description": "Joined by `id`; the newer `at` stays. What is of books they may not open is left out.",
+        "x-witty-auth": "user",
+        "x-witty-max-body": "32MB",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "items"
+                ],
+                "properties": {
+                  "items": {
+                    "type": "object",
+                    "description": "By item id: `bookmarks`, `notes` and `reading` (docs/DATA.md)."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "How many entries were added or changed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "taken": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "It isn't such a document.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody is signed in.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not this person's to read.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The server failed.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/reader/{item}/notes.json": {
+      "get": {
+        "operationId": "saveNotesFile",
+        "summary": "The person's notes on the book as a file to bring back.",
+        "description": "Highlights, notes, bookmarks, handwriting and place, with which copy of the book it is, in the format WittyInk's docs/FORMAT.md describes.",
+        "x-witty-auth": "user",
+        "x-witty-max-answer": "17MB",
+        "parameters": [
+          {
+            "name": "item",
+            "in": "path",
+            "required": true,
+            "description": "The book: the server's id for the item.",
+            "schema": {
+              "type": "string",
+              "maxLength": 128
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The file.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotesFile"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody is signed in.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such book, or not this person's to open.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "More handwriting than one file holds.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The server failed.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "addNotesFile",
+        "summary": "Adds the notes of such a file to the book.",
+        "description": "Only what the file has on this book: the same file, or the same title and author. Notes that are there already aren't added again, and a place is taken only when it is newer.",
+        "x-witty-auth": "user",
+        "parameters": [
+          {
+            "name": "item",
+            "in": "path",
+            "required": true,
+            "description": "The book: the server's id for the item.",
+            "schema": {
+              "type": "string",
+              "maxLength": 128
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "The file.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NotesFile"
+              }
+            }
+          }
+        },
+        "x-witty-max-body": 16777216,
+        "responses": {
+          "200": {
+            "description": "What came of it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Added"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Not a file of notes, one from a newer version, or none of it is on this book.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Nobody is signed in.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such book, or not this person's to open.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "There are already as many notes as may be kept.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The file is over 16 MB.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The server failed.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "BookInfo": {
+        "type": "object",
+        "properties": {
+          "spine": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "toc": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "title": {
+                  "type": "string"
+                },
+                "href": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "title",
+                "href"
+              ]
+            }
+          },
+          "words": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            }
+          },
+          "title": {
+            "type": "string"
+          },
+          "author": {
+            "type": "string"
+          },
+          "language": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "spine",
+          "toc",
+          "words",
+          "title"
+        ]
+      },
+      "SearchHits": {
+        "type": "object",
+        "properties": {
+          "hits": {
+            "type": "array",
+            "maxItems": 200,
+            "items": {
+              "type": "object",
+              "properties": {
+                "chapter": {
+                  "type": "integer"
+                },
+                "snippet": {
+                  "type": "string"
+                },
+                "quote": {
+                  "type": "string"
+                },
+                "prefix": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "chapter",
+                "snippet",
+                "quote",
+                "prefix"
+              ]
+            }
+          }
+        },
+        "required": [
+          "hits"
+        ]
+      },
+      "Note": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "itemId": {
+            "type": "integer"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "bookmark",
+              "highlight",
+              "ink"
+            ]
+          },
+          "chapter": {
+            "type": "integer"
+          },
+          "pos": {
+            "type": "number"
+          },
+          "quote": {
+            "type": "string"
+          },
+          "prefix": {
+            "type": "string"
+          },
+          "suffix": {
+            "type": "string"
+          },
+          "color": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          },
+          "data": {
+            "type": "string"
+          },
+          "created": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "itemId",
+          "kind",
+          "chapter",
+          "pos",
+          "quote",
+          "prefix",
+          "suffix",
+          "color",
+          "note",
+          "created"
+        ]
+      },
+      "Notes": {
+        "type": "object",
+        "properties": {
+          "annotations": {
+            "type": "array",
+            "maxItems": 20000,
+            "items": {
+              "$ref": "#/components/schemas/Note"
+            }
+          }
+        },
+        "required": [
+          "annotations"
+        ]
+      },
+      "NoteMade": {
+        "type": "object",
+        "properties": {
+          "annotation": {
+            "$ref": "#/components/schemas/Note"
+          }
+        },
+        "required": [
+          "annotation"
+        ]
+      },
+      "NewNote": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "bookmark",
+              "highlight",
+              "ink"
+            ]
+          },
+          "chapter": {
+            "type": "integer"
+          },
+          "pos": {
+            "type": "number"
+          },
+          "quote": {
+            "type": "string"
+          },
+          "prefix": {
+            "type": "string"
+          },
+          "suffix": {
+            "type": "string"
+          },
+          "color": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          },
+          "data": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind"
+        ]
+      },
+      "NotePatch": {
+        "type": "object",
+        "properties": {
+          "color": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          }
+        }
+      },
+      "ReaderSettings": {
+        "type": "object",
+        "properties": {
+          "values": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "define": {
+            "type": "boolean",
+            "description": "In answers only: the module has a dictionary."
+          }
+        },
+        "required": [
+          "values"
+        ]
+      },
+      "Definitions": {
+        "type": "object",
+        "properties": {
+          "definitions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "word": {
+                  "type": "string"
+                },
+                "phonetic": {
+                  "type": "string"
+                },
+                "meanings": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "partOfSpeech": {
+                        "type": "string"
+                      },
+                      "definitions": {
+                        "type": "array",
+                        "maxItems": 3,
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "definition": {
+                              "type": "string"
+                            },
+                            "example": {
+                              "type": "string"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "required": [
+          "definitions"
+        ]
+      },
+      "Empty": {
+        "type": "object",
+        "properties": {}
+      },
+      "Problem": {
+        "type": "object",
+        "required": [
+          "title",
+          "status",
+          "code"
+        ],
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "type": "integer"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          },
+          "error": {
+            "type": "string",
+            "description": "The same words as `detail`."
+          }
+        }
+      },
+      "Place": {
+        "type": "object",
+        "description": "Where a person is in a book.",
+        "required": [
+          "position",
+          "total",
+          "done"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "position": {
+            "type": "number",
+            "minimum": 0,
+            "description": "How many chapters are behind them, with how far into this one as a fraction."
+          },
+          "total": {
+            "type": "number",
+            "minimum": 0,
+            "description": "How many chapters there are; 0 when it isn't known."
+          },
+          "done": {
+            "type": "boolean",
+            "description": "Read to the end."
+          },
+          "at": {
+            "type": "integer",
+            "format": "int64",
+            "description": "When, in Unix seconds. The module says it."
+          }
+        }
+      },
+      "PlaceAnswer": {
+        "type": "object",
+        "properties": {
+          "place": {
+            "$ref": "#/components/schemas/Place"
+          }
+        }
+      },
+      "NotesFile": {
+        "type": "object",
+        "required": [
+          "format",
+          "version",
+          "books"
+        ],
+        "properties": {
+          "format": {
+            "type": "string",
+            "enum": [
+              "witty-notes"
+            ]
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1
+          },
+          "saved": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "meanings": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string",
+              "maxLength": 40
+            }
+          },
+          "books": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "title",
+                "notes"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "title": {
+                  "type": "string",
+                  "maxLength": 2000
+                },
+                "author": {
+                  "type": "string",
+                  "maxLength": 2000
+                },
+                "year": {
+                  "type": "integer"
+                },
+                "format": {
+                  "type": "string",
+                  "maxLength": 20
+                },
+                "fingerprint": {
+                  "type": "object",
+                  "required": [
+                    "sha256",
+                    "size"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "sha256": {
+                      "type": "string",
+                      "pattern": "^[0-9a-f]{64}$"
+                    },
+                    "size": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  }
+                },
+                "place": {
+                  "type": "object",
+                  "required": [
+                    "position",
+                    "total",
+                    "done"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "position": {
+                      "type": "number",
+                      "minimum": 0
+                    },
+                    "total": {
+                      "type": "number",
+                      "minimum": 0
+                    },
+                    "done": {
+                      "type": "boolean"
+                    },
+                    "at": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  }
+                },
+                "notes": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "kind",
+                      "chapter",
+                      "pos"
+                    ],
+                    "additionalProperties": false,
+                    "properties": {
+                      "id": {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "kind": {
+                        "enum": [
+                          "bookmark",
+                          "highlight",
+                          "ink"
+                        ]
+                      },
+                      "chapter": {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "pos": {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      "quote": {
+                        "type": "string",
+                        "maxLength": 4000
+                      },
+                      "prefix": {
+                        "type": "string",
+                        "maxLength": 200
+                      },
+                      "suffix": {
+                        "type": "string",
+                        "maxLength": 200
+                      },
+                      "color": {
+                        "type": "string",
+                        "maxLength": 7
+                      },
+                      "note": {
+                        "type": "string",
+                        "maxLength": 10000
+                      },
+                      "data": {
+                        "type": "string",
+                        "maxLength": 262144
+                      },
+                      "created": {
+                        "type": "integer",
+                        "minimum": 0
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "Added": {
+        "type": "object",
+        "required": [
+          "added"
+        ],
+        "properties": {
+          "added": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "How many notes were new."
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,140 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "layout": {
+      "x-witty-scope": "person",
+      "type": "string",
+      "title": "Layout",
+      "description": "Auto picks a page layout that fits the screen: two pages in a wide window, one in a narrow one. Scroll runs the book as one long page.",
+      "enum": [
+        "auto",
+        "single",
+        "book",
+        "scroll"
+      ],
+      "default": "auto",
+      "x-witty-group": "Text and display",
+      "x-witty-page": "books"
+    },
+    "pageColour": {
+      "x-witty-scope": "person",
+      "type": "string",
+      "title": "Page colour",
+      "description": "The colour of the page and its text.",
+      "enum": [
+        "light",
+        "sepia",
+        "dark",
+        "black"
+      ],
+      "default": "light",
+      "x-witty-group": "Text and display",
+      "x-witty-page": "books"
+    },
+    "font": {
+      "x-witty-scope": "person",
+      "type": "string",
+      "title": "Font",
+      "description": "The publisher's own font, or one of these for every book.",
+      "enum": [
+        "publisher",
+        "serif",
+        "sans",
+        "readable",
+        "mono"
+      ],
+      "default": "publisher",
+      "x-witty-group": "Text and display",
+      "x-witty-page": "books"
+    },
+    "textSize": {
+      "x-witty-scope": "person",
+      "type": "integer",
+      "title": "Text size (%)",
+      "description": "How large the text is, in percent of the book's own size.",
+      "minimum": 60,
+      "maximum": 250,
+      "default": 100,
+      "x-witty-group": "Text and display",
+      "x-witty-page": "books"
+    },
+    "lineSpacing": {
+      "x-witty-scope": "person",
+      "type": "integer",
+      "title": "Line spacing (%)",
+      "description": "The space between lines, in percent of the text size.",
+      "minimum": 110,
+      "maximum": 220,
+      "default": 155,
+      "x-witty-group": "Text and display",
+      "x-witty-page": "books"
+    },
+    "margins": {
+      "x-witty-scope": "person",
+      "type": "integer",
+      "title": "Margins",
+      "description": "The space around the text, from none (0) to wide (6).",
+      "minimum": 0,
+      "maximum": 6,
+      "default": 2,
+      "x-witty-group": "Text and display",
+      "x-witty-page": "books"
+    },
+    "justify": {
+      "x-witty-scope": "person",
+      "type": "boolean",
+      "title": "Justify text",
+      "description": "Even edges on both sides of a column of text.",
+      "default": true,
+      "x-witty-group": "Text and display",
+      "x-witty-page": "books"
+    },
+    "brightness": {
+      "x-witty-scope": "person",
+      "type": "integer",
+      "title": "Page brightness (%)",
+      "description": "Dims the page below the screen's own brightness.",
+      "minimum": 35,
+      "maximum": 100,
+      "default": 100,
+      "x-witty-group": "Light",
+      "x-witty-page": "books"
+    },
+    "warmth": {
+      "x-witty-scope": "person",
+      "type": "integer",
+      "title": "Warmth (%)",
+      "description": "Tints the page warm, easier on the eyes at night.",
+      "minimum": 0,
+      "maximum": 100,
+      "default": 0,
+      "x-witty-group": "Light",
+      "x-witty-page": "books"
+    },
+    "readAloudSpeed": {
+      "x-witty-scope": "person",
+      "type": "string",
+      "title": "Read aloud speed",
+      "description": "How fast the device's voice reads a book to you; devices with no voice have no read aloud.",
+      "enum": [
+        "0.75",
+        "1",
+        "1.25",
+        "1.5",
+        "2"
+      ],
+      "default": "1",
+      "x-witty-group": "Read aloud",
+      "x-witty-page": "books"
+    },
+    "dictionary": {
+      "type": "boolean",
+      "title": "Look up words in an online dictionary",
+      "description": "On: a person who selects a word can look it up. The module sends that one word, and nothing else, to a free dictionary service (api.dictionaryapi.dev); nobody's device talks to it. Off: the reader has no Define button.",
+      "default": true,
+      "x-witty-group": "Definitions",
+      "x-witty-page": "books"
+    }
+  }
+}

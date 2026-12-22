@@ -1,0 +1,410 @@
+{
+  "$schema": "https://schemas.wittymediaserver.com/module/7/feature.json",
+  "name": "notes.ebook",
+  "title": "Notes in ebooks",
+  "version": "1.0.0",
+  "calls": [
+    {
+      "name": "list",
+      "summary": "The person's own notes in books they may open, by book. from goes on where next said; full adds strokes, fingerprints and places. Refused for nobody (401).",
+      "request": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "item": {
+            "type": "string",
+            "maxLength": 128
+          },
+          "from": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "full": {
+            "type": "boolean"
+          }
+        }
+      },
+      "response": {
+        "type": "object",
+        "required": [
+          "books"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "books": {
+            "type": "array",
+            "maxItems": 10000,
+            "items": {
+              "type": "object",
+              "required": [
+                "item",
+                "title",
+                "notes"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "item": {
+                  "type": "string",
+                  "maxLength": 128
+                },
+                "title": {
+                  "type": "string",
+                  "maxLength": 2000
+                },
+                "author": {
+                  "type": "string",
+                  "maxLength": 2000
+                },
+                "year": {
+                  "type": "integer"
+                },
+                "format": {
+                  "type": "string",
+                  "maxLength": 20
+                },
+                "fingerprint": {
+                  "type": "object",
+                  "required": [
+                    "sha256",
+                    "size"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "sha256": {
+                      "type": "string",
+                      "pattern": "^[0-9a-f]{64}$"
+                    },
+                    "size": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  }
+                },
+                "place": {
+                  "type": "object",
+                  "required": [
+                    "position",
+                    "total",
+                    "done"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "position": {
+                      "type": "number",
+                      "minimum": 0
+                    },
+                    "total": {
+                      "type": "number",
+                      "minimum": 0
+                    },
+                    "done": {
+                      "type": "boolean"
+                    },
+                    "at": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  }
+                },
+                "notes": {
+                  "type": "array",
+                  "maxItems": 2000,
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "kind",
+                      "chapter",
+                      "pos"
+                    ],
+                    "additionalProperties": false,
+                    "properties": {
+                      "id": {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "kind": {
+                        "enum": [
+                          "bookmark",
+                          "highlight",
+                          "ink"
+                        ]
+                      },
+                      "chapter": {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "pos": {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      "quote": {
+                        "type": "string",
+                        "maxLength": 4000
+                      },
+                      "prefix": {
+                        "type": "string",
+                        "maxLength": 200
+                      },
+                      "suffix": {
+                        "type": "string",
+                        "maxLength": 200
+                      },
+                      "color": {
+                        "type": "string",
+                        "maxLength": 7
+                      },
+                      "note": {
+                        "type": "string",
+                        "maxLength": 10000
+                      },
+                      "data": {
+                        "type": "string",
+                        "maxLength": 262144
+                      },
+                      "created": {
+                        "type": "integer",
+                        "minimum": 0
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "next": {
+            "type": "integer",
+            "minimum": 1
+          }
+        }
+      },
+      "examples": [
+        {
+          "as": "adult",
+          "request": {},
+          "response": {
+            "books": []
+          }
+        }
+      ]
+    },
+    {
+      "name": "remove",
+      "summary": "Removes one of the person's own notes. 404 when it isn't theirs, or the book isn't one they may open.",
+      "request": {
+        "type": "object",
+        "required": [
+          "item",
+          "id"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "item": {
+            "type": "string",
+            "maxLength": 128
+          },
+          "id": {
+            "type": "integer",
+            "minimum": 1
+          }
+        }
+      },
+      "response": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {}
+      },
+      "examples": [
+        {
+          "as": "adult",
+          "request": {
+            "item": "none",
+            "id": 1
+          },
+          "problem": {
+            "status": 404
+          }
+        }
+      ]
+    },
+    {
+      "name": "add",
+      "summary": "Puts a book's notes from a file with the person's own copy of it. Notes already there aren't added again. Refused for nobody (401).",
+      "request": {
+        "type": "object",
+        "required": [
+          "book"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "book": {
+            "type": "object",
+            "required": [
+              "title",
+              "notes"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "item": {
+                "type": "string",
+                "maxLength": 128
+              },
+              "title": {
+                "type": "string",
+                "maxLength": 2000
+              },
+              "author": {
+                "type": "string",
+                "maxLength": 2000
+              },
+              "year": {
+                "type": "integer"
+              },
+              "format": {
+                "type": "string",
+                "maxLength": 20
+              },
+              "fingerprint": {
+                "type": "object",
+                "required": [
+                  "sha256",
+                  "size"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "sha256": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{64}$"
+                  },
+                  "size": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                }
+              },
+              "place": {
+                "type": "object",
+                "required": [
+                  "position",
+                  "total",
+                  "done"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "position": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "total": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "done": {
+                    "type": "boolean"
+                  },
+                  "at": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                }
+              },
+              "notes": {
+                "type": "array",
+                "maxItems": 2000,
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "kind",
+                    "chapter",
+                    "pos"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "id": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "kind": {
+                      "enum": [
+                        "bookmark",
+                        "highlight",
+                        "ink"
+                      ]
+                    },
+                    "chapter": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "pos": {
+                      "type": "number",
+                      "minimum": 0
+                    },
+                    "quote": {
+                      "type": "string",
+                      "maxLength": 4000
+                    },
+                    "prefix": {
+                      "type": "string",
+                      "maxLength": 200
+                    },
+                    "suffix": {
+                      "type": "string",
+                      "maxLength": 200
+                    },
+                    "color": {
+                      "type": "string",
+                      "maxLength": 7
+                    },
+                    "note": {
+                      "type": "string",
+                      "maxLength": 10000
+                    },
+                    "data": {
+                      "type": "string",
+                      "maxLength": 262144
+                    },
+                    "created": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "response": {
+        "type": "object",
+        "required": [
+          "found",
+          "added"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "found": {
+            "type": "boolean"
+          },
+          "added": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "examples": [
+        {
+          "as": "adult",
+          "request": {
+            "book": {
+              "title": "A book nobody has",
+              "notes": []
+            }
+          },
+          "response": {
+            "found": false,
+            "added": 0
+          }
+        }
+      ]
+    }
+  ]
+}
