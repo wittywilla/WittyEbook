@@ -49,7 +49,7 @@ struct Patch {
 pub async fn list<H: Hosting>(host: &H, db: &Db, who: &Who, item: &str) -> Result<Value, Fail> {
     let n = item_number(item)?;
     host.visible(item).await?;
-    Ok(json!({"annotations": db.notes(who.id, n)?}))
+    Ok(json!({"annotations": db.notes(&who.id, n)?}))
 }
 
 /// POST: adds a note. What a note may say is checked here; the host has already said the person may
@@ -81,11 +81,11 @@ pub async fn add<H: Hosting>(host: &H, db: &Db, who: &Who, item: &str, body: &[u
     note.suffix = clip(&note.suffix, 200);
     note.note = clip(&note.note, 10_000);
     host.visible(item).await?;
-    if db.count(who.id, n)? >= MOST_NOTES {
+    if db.count(&who.id, n)? >= MOST_NOTES {
         return Err(Fail::limit("this book has as many notes as it can hold"));
     }
     note.item_id = n;
-    Ok(json!({"annotation": db.add(who.id, &note)?}))
+    Ok(json!({"annotation": db.add(&who.id, &note)?}))
 }
 
 /// PUT: changes a note's colour and words, and nothing else of it.
@@ -97,7 +97,7 @@ pub async fn update<H: Hosting>(host: &H, db: &Db, who: &Who, item: &str, id: &s
         return Err(Fail::bad("unknown colour"));
     }
     host.visible(item).await?;
-    db.update(who.id, n, id, &patch.color, &clip(&patch.note, 10_000))?;
+    db.update(&who.id, n, id, &patch.color, &clip(&patch.note, 10_000))?;
     Ok(json!({}))
 }
 
@@ -106,6 +106,6 @@ pub async fn remove<H: Hosting>(host: &H, db: &Db, who: &Who, item: &str, id: &s
     let n = item_number(item)?;
     let id = item_number(id)?;
     host.visible(item).await?;
-    db.delete(who.id, n, id)?;
+    db.delete(&who.id, n, id)?;
     Ok(json!({}))
 }

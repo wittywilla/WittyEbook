@@ -49,6 +49,10 @@ pub async fn describe<H: Hosting>(books: &Books, host: &H, r: &Describe) -> Resu
             fields.insert(k.to_owned(), json!(v));
         }
     }
+    // Under the name comics use, so a server reads one field for both.
+    if !d.direction.is_empty() {
+        fields.insert("reading".to_owned(), json!(d.direction));
+    }
     let title = Some(d.title.trim().to_owned()).filter(|t| !t.is_empty());
     Ok(Described { title, year: d.year(), fields })
 }

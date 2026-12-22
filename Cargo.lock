@@ -334,7 +334,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e35d6e78f4cebb90e51d543db8fe41528851d6deeef6ef21ebd4bfdc1e784776"
 dependencies = [
  "libc",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -1346,7 +1346,7 @@ dependencies = [
  "errno",
  "libc",
  "linux-raw-sys",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -1651,7 +1651,7 @@ dependencies = [
  "getrandom 0.4.4",
  "once_cell",
  "rustix",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -2114,7 +2114,7 @@ checksum = "1ebf944e87a7c253233ad6766e082e3cd714b5d03812acc24c318f549614536e"
 [[package]]
 name = "witty"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyModule?rev=df31e3da47d1c3977972102b1b7aafa4735c1ef4#df31e3da47d1c3977972102b1b7aafa4735c1ef4"
+source = "git+https://github.com/wittywilla/WittyModule?rev=86125d3c35e99d0511fd0cd207973772d66d908d#86125d3c35e99d0511fd0cd207973772d66d908d"
 dependencies = [
  "axum",
  "base64 0.22.1",
@@ -2134,7 +2134,7 @@ dependencies = [
 [[package]]
 name = "witty-api"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyModule?rev=df31e3da47d1c3977972102b1b7aafa4735c1ef4#df31e3da47d1c3977972102b1b7aafa4735c1ef4"
+source = "git+https://github.com/wittywilla/WittyModule?rev=86125d3c35e99d0511fd0cd207973772d66d908d#86125d3c35e99d0511fd0cd207973772d66d908d"
 dependencies = [
  "axum",
  "base64 0.22.1",
@@ -2162,7 +2162,7 @@ dependencies = [
 [[package]]
 name = "witty-ink"
 version = "0.6.0-alpha"
-source = "git+https://github.com/wittywilla/WittyInk?rev=032678568c91906ee40beb2077ddc5cbedc74cc6#032678568c91906ee40beb2077ddc5cbedc74cc6"
+source = "git+https://github.com/wittywilla/WittyInk?rev=ccb9a104a8ead7f6a0a63926f856bed9a1c57824#ccb9a104a8ead7f6a0a63926f856bed9a1c57824"
 dependencies = [
  "serde_json",
  "witty",
@@ -2171,7 +2171,7 @@ dependencies = [
 [[package]]
 name = "witty-screens"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyModule?rev=df31e3da47d1c3977972102b1b7aafa4735c1ef4#df31e3da47d1c3977972102b1b7aafa4735c1ef4"
+source = "git+https://github.com/wittywilla/WittyModule?rev=86125d3c35e99d0511fd0cd207973772d66d908d#86125d3c35e99d0511fd0cd207973772d66d908d"
 dependencies = [
  "flate2",
  "jiff",

@@ -24,14 +24,11 @@ The routes are in `api.json`: four host-only (`readerInfo`, `readerPage` (409 WM
 - Definitions: `api.dictionaryapi.dev` only (the module's optional network permission), one word, cached, off when the administrator switches the dictionary off (404 WM4017).
 - Covers: on `library.item.added` and `changed` a book's own cover becomes its poster when it is a PNG, JPEG or WebP of at most 2 MB. A poster an administrator chose (409) is left alone.
 
-## What waits on the SDK or the host
+## What waits on the host
 
-These are named exactly so the next revision can close them.
+- **`putItemPicture` on a claimed item**: a host that doesn't let a scan module set the poster of an item it claims answers 403 (WM4009). The cover code treats that as "not mine to set" (`scan.rs`, `Put::Refused`) and goes on.
 
-1. **`extends.readers[].book: true`** is not in the manifest schema at the pinned rev (ac2013e; `additionalProperties: false`, only `formats` and `view`), so `witty.json` leaves it out. The host routes are written and carry `x-witty-auth: host`. TODO: add `"book": true` when the revision that has it is pinned.
-2. **`putItemPicture` on a claimed item** can answer 403 (WM4009) at the pinned rev. The cover code writes it and treats 403 as "not mine to set" (`scan.rs`, `Put::Refused`); it works once the host lets a scan module set the poster of items it claims.
-3. **`witty.copy` and `witty.open`** are not in `bridge.js` at the pinned rev. WittyInk's `adaptHost` calls them when they exist and answers `false` until then, so Cite and outside links do nothing visible. TODO: nothing to change here once the SDK revision lands.
-4. **The host bridge drops `reader.annotations`, `reader.settings` and `reader.define`**, so WittyInk's `adaptHost` calls the module's own routes with `witty.call` (operation ids `listAnnotations`, `addAnnotation`, `updateAnnotation`, `removeAnnotation`, `getReaderSettings`, `putReaderSettings`, `define`). `web/read/witty-reader.js` is the SDK's base `readerHost` with two changes: every format but PDF and CBZ gets chapters (the SDK builds them only for `epub`), and progress is saved a moment after the last turn. TODO: use the SDK's own once it has both.
+`web/read/witty-reader.js` is the SDK's `sdk/ts/reader.js` as it is.
 
 ## Tests
 

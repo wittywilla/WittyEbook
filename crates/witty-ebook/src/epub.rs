@@ -28,6 +28,8 @@ pub(crate) struct Epub {
     pub language: String,
     pub description: String,
     pub date: String,
+    /// `rtl` when the spine says its pages turn right to left, else empty.
+    pub direction: &'static str,
     pub series: String,
     pub series_index: String,
     /// The archive path of the cover picture ("" when the package names none).
@@ -41,6 +43,7 @@ struct Opf {
     language: String,
     description: String,
     date: String,
+    right_to_left: bool,
     series: String,
     series_index: String,
     /// The id a `<meta name="cover">` names.
@@ -113,6 +116,7 @@ fn parse_opf(raw: &[u8]) -> Opf {
                     }
                 } else if depth == 1 && n == "spine" {
                     opf.toc_id = attr_local(&attrs, "toc").unwrap_or_default();
+                    opf.right_to_left = attr_local(&attrs, "page-progression-direction").is_some_and(|d| d == "rtl");
                 } else if depth == 2 && stack[1] == "spine" && n == "itemref" {
                     if opf.itemrefs.len() < MAX_ZIP_ENTRIES {
                         opf.itemrefs
@@ -554,6 +558,7 @@ impl Epub {
             language: opf.language,
             description: opf.description,
             date: opf.date,
+            direction: if opf.right_to_left { "rtl" } else { "" },
             series: opf.series,
             series_index: opf.series_index,
             cover,

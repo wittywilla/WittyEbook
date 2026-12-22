@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 WittyWilla and contributors
-// The base reader host as WittyEbook uses it: a book of any format is a book of chapters, fetched as HTML,
+// The SDK's reader host as WittyEbook uses it: a book of any format is a book of chapters, fetched as HTML,
 // and the place is saved a moment after the last turn. (Annotations, settings and definitions are WittyInk's
 // adaptHost, tested there.)
 import { test } from 'node:test'
@@ -70,4 +70,12 @@ test('a view that was not opened for a book says so', async () => {
   const { witty } = bridge()
   witty.params = {}
   await assert.rejects(readerHost(witty), /not opened for a book/)
+})
+
+test('a book that cannot be read gives the reason', async () => {
+  const { witty } = bridge()
+  witty.reader.info = async () => { throw Object.assign(new Error('The book is damaged.'), { problem: { code: 'damaged', status: 422, fix: 'Copy it again.' } }) }
+  const host = await readerHost(witty)
+  assert.equal(host.epub, undefined)
+  assert.deepEqual(host.failure, { message: 'The book is damaged.', code: 'damaged', status: 422, fix: 'Copy it again.' })
 })

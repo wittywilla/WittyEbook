@@ -77,7 +77,7 @@ pub fn split(values: &Map<String, Value>) -> (BTreeMap<String, Value>, Map<Strin
 /// GET: the person's settings: what the reader keeps, with the page's rows as the server has them.
 pub async fn get<H: Hosting>(host: &H, db: &Db, who: &Who) -> Result<Value, Fail> {
     let mut values: Map<String, Value> =
-        db.settings(who.id)?.and_then(|j| serde_json::from_str::<Value>(&j).ok()).and_then(|v| v.as_object().cloned()).unwrap_or_default();
+        db.settings(&who.id)?.and_then(|j| serde_json::from_str::<Value>(&j).ok()).and_then(|v| v.as_object().cloned()).unwrap_or_default();
     // A row of the page is the server's; one the reader once kept itself is not.
     values.retain(|k, _| !is_row(k));
     for (k, v) in host.my_settings().await? {
@@ -109,7 +109,7 @@ pub async fn put<H: Hosting>(host: &H, db: &Db, who: &Who, body: &[u8]) -> Resul
     host.ink_store(ink).await?;
     let own: Map<String, Value> = own.into_iter().collect();
     let (rows, rest) = split(&own);
-    db.put_settings(who.id, &Value::Object(rest).to_string())?;
+    db.put_settings(&who.id, &Value::Object(rest).to_string())?;
     if !rows.is_empty() {
         host.set_my_settings(rows).await?;
     }

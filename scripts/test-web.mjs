@@ -72,8 +72,7 @@ test('every route the reader calls is one api.json documents; the host\'s four a
 
 test('witty.json names every format and ending, the scan, the dictionary host and the person\'s settings', () => {
   const formats = ['epub', 'mobi', 'azw', 'azw3', 'pdb', 'fb2', 'docx', 'odt', 'doc', 'rtf', 'md', 'html', 'txt']
-  assert.deepEqual(manifest.extends.readers, [{ formats, view: 'read' }])
-  assert.equal(manifest.extends.readers[0].book, undefined, '`book: true` is the coming SDK revision (docs/RUST-PORT.md)')
+  assert.deepEqual(manifest.extends.readers, [{ formats, view: 'read', book: true }])
   assert.deepEqual(manifest.extends.scan.libraryKinds, ['books'])
   assert.equal(manifest.extends.scan.extensions.length, 21)
   for (const e of manifest.extends.scan.extensions) assert.match(e, /^\.[a-z0-9]+$/)

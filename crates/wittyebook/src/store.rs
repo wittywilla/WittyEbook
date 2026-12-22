@@ -48,7 +48,7 @@ impl From<rusqlite::Error> for Error {
 /// The schema, in order; each runs once.
 const MIGRATIONS: &[&str] = &["CREATE TABLE IF NOT EXISTS annotations (
 	   id INTEGER PRIMARY KEY AUTOINCREMENT,
-	   user_id INTEGER NOT NULL,
+	   user_id TEXT NOT NULL,
 	   item_id INTEGER NOT NULL,
 	   kind TEXT NOT NULL,
 	   chapter INTEGER NOT NULL DEFAULT 0,
@@ -62,7 +62,7 @@ const MIGRATIONS: &[&str] = &["CREATE TABLE IF NOT EXISTS annotations (
 	   created_at INTEGER NOT NULL);
 	 CREATE INDEX IF NOT EXISTS annotations_book ON annotations(user_id, item_id, pos);
 	 CREATE TABLE IF NOT EXISTS reader_settings (
-	   user_id INTEGER PRIMARY KEY,
+	   user_id TEXT PRIMARY KEY,
 	   json TEXT NOT NULL);"];
 
 /// One note, as the apps are given it (and as the Go server gave it).
@@ -147,7 +147,7 @@ impl Db {
     }
 
     /// One person's notes in a book, in reading order.
-    pub fn notes(&self, user: i64, item: i64) -> Result<Vec<Note>, Error> {
+    pub fn notes(&self, user: &str, item: i64) -> Result<Vec<Note>, Error> {
         let c = self.c();
         let mut q = c.prepare(
             "SELECT id, item_id, kind, chapter, pos, quote, prefix, suffix, color, note, data, created_at
@@ -173,14 +173,14 @@ impl Db {
     }
 
     /// How many notes a person has in a book.
-    pub fn count(&self, user: i64, item: i64) -> Result<usize, Error> {
+    pub fn count(&self, user: &str, item: i64) -> Result<usize, Error> {
         let n: i64 =
             self.c().query_row("SELECT COUNT(*) FROM annotations WHERE user_id = ? AND item_id = ?", params![user, item], |r| r.get(0))?;
         Ok(n as usize)
     }
 
     /// Adds a note, which is checked already, and gives it back with its number and time.
-    pub fn add(&self, user: i64, n: &Note) -> Result<Note, Error> {
+    pub fn add(&self, user: &str, n: &Note) -> Result<Note, Error> {
         let now = (self.now)();
         let id = {
             let c = self.c();
@@ -196,7 +196,7 @@ impl Db {
 
     /// Puts in `count` copies of a note at once, in one transaction (a test's way to fill a book).
     #[cfg(test)]
-    pub fn add_many(&self, user: i64, n: &Note, count: usize) -> Result<(), Error> {
+    pub fn add_many(&self, user: &str, n: &Note, count: usize) -> Result<(), Error> {
         let now = (self.now)();
         let mut c = self.c();
         let t = c.transaction()?;
@@ -214,7 +214,7 @@ impl Db {
     }
 
     /// Changes a note's colour and words: nothing else of a note changes.
-    pub fn update(&self, user: i64, item: i64, id: i64, color: &str, note: &str) -> Result<(), Error> {
+    pub fn update(&self, user: &str, item: i64, id: i64, color: &str, note: &str) -> Result<(), Error> {
         let n = self.c().execute(
             "UPDATE annotations SET color = ?, note = ? WHERE id = ? AND user_id = ? AND item_id = ?",
             params![color, note, id, user, item],
@@ -223,18 +223,18 @@ impl Db {
     }
 
     /// Removes a note of the person's.
-    pub fn delete(&self, user: i64, item: i64, id: i64) -> Result<(), Error> {
+    pub fn delete(&self, user: &str, item: i64, id: i64) -> Result<(), Error> {
         let n = self.c().execute("DELETE FROM annotations WHERE id = ? AND user_id = ? AND item_id = ?", params![id, user, item])?;
         if n == 0 { Err(Error::NotFound) } else { Ok(()) }
     }
 
     /// The person's reader settings, as the JSON text they were saved as.
-    pub fn settings(&self, user: i64) -> Result<Option<String>, Error> {
+    pub fn settings(&self, user: &str) -> Result<Option<String>, Error> {
         Ok(self.c().query_row("SELECT json FROM reader_settings WHERE user_id = ?", [user], |r| r.get(0)).optional()?)
     }
 
     /// Keeps the person's reader settings, replacing what was kept.
-    pub fn put_settings(&self, user: i64, json: &str) -> Result<(), Error> {
+    pub fn put_settings(&self, user: &str, json: &str) -> Result<(), Error> {
         self.c().execute(
             "INSERT INTO reader_settings(user_id, json) VALUES(?, ?) ON CONFLICT(user_id) DO UPDATE SET json = excluded.json",
             params![user, json],
@@ -243,7 +243,7 @@ impl Db {
     }
 
     /// Removes everything kept for an account that went.
-    pub fn forget_user(&self, user: i64) -> Result<(), Error> {
+    pub fn forget_user(&self, user: &str) -> Result<(), Error> {
         let c = self.c();
         c.execute("DELETE FROM annotations WHERE user_id = ?", [user])?;
         c.execute("DELETE FROM reader_settings WHERE user_id = ?", [user])?;
