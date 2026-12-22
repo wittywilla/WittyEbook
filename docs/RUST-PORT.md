@@ -7,7 +7,7 @@ What went where when WittyEbook moved from a React bundle of module API 6 to a R
 | Before | Now |
 |---|---|
 | `module.json`, `integration.json` | `witty.json` (`extends.readers`, `extends.scan`, events, views, process) |
-| `sdui.json`, `sdui/` | `settings.json` (the person's ten reader rows, the administrator's dictionary switch) and `screens.json` (the administrator's page) |
+| `sdui.json`, `sdui/` | `settings.json` (the person's ten reader rows, the administrator's dictionary switch) and `screens.json` (the shelf's pages and the administrator's page) |
 | `register.ts`, `index.ts` | `web/read/reader.tsx` (boot) and the reader kit `web/read/witty-reader.js` |
 | `EpubReader.tsx`, `ebook.css`, `turnKeys.ts` | `web/read/` (same names; the chapter is shown by `chapterBox.ts`) |
 | Go `api_books.go`, `api_reading.go`, `library/reading.go` | `crates/wittyebook/src/{reader,notes,prefs,define,scan}.rs` |
@@ -61,3 +61,12 @@ Preloading the next chapter, per-book display choices, pictures and fonts loaded
 - `limits.memory` above 128 MB: `witty test` caps a module at 128 MB, so the module declares 120 MB. module-sdk plans `limits: {memory, cpu, reason}` per process at the next revision; the converter then moves to its own process there.
 - The host's per-call response size against `MAX_RESOURCE` (32 MiB) is not known at the pinned rev.
 - Nothing waits on the contents: the EPUB 3 navigation document is read first, the NCX after it.
+
+## The shelf (built, not tested yet)
+
+- `screens.json` has six pages the app draws: `wittyebook` (the shelf), `-book`, `-series`, `-author`, `-format` and `-genre`. They ask the module's own sources and send its own commands (`crates/wittyebook/src/sources.rs`); no web view and no server page is needed, only the Host API.
+- `shelf.rs` groups, sorts, searches and filters; `this.rs` holds what differs between this module and its sibling reader (names, fields, formats, how a place is worded). Files other than `this.rs` are the same in WittyEbook and WittyComics.
+- What a person sees is what the host lists for that person, cached a short while per person and dropped when an item changes or goes. Nobody signed in, or a profile with reading switched off, gets empty answers.
+- `places.rs` keeps each person's place and finish in the module's database (`GET` and `PUT /reader/{item}/place`). The host's history is read and written too where the person allowed it. `user.deleted` removes a person's places. A book that goes from the library keeps its notes and place, so a drive that was away for a while loses nothing.
+- `GET /reader/{item}/notes.md` is the person's own notes on one book as Markdown.
+- An item's id is text everywhere, because a host without a server names items by folder and file.

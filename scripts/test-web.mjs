@@ -95,18 +95,19 @@ test('witty.json names every format and ending, the scan, the dictionary host an
   for (const v of Object.values(settings.properties)) assert.equal(v['x-witty-page'], 'books')
 })
 
-test('screens.json has the administrator\'s page, something for everyone, and only icons of the catalogue', () => {
+test('screens.json has the bookshelf, the administrator\'s page, something for everyone, and only icons of the catalogue', () => {
   assert.equal(screens.module, manifest.id)
   assert.equal(screens.views, undefined)
-  assert.deepEqual(screens.pages.map((p) => p.id), ['wittyebook-admin'])
-  const admin = screens.pages[0]
+  assert.deepEqual(screens.pages.map((p) => p.id), ['wittyebook', 'wittyebook-book', 'wittyebook-series', 'wittyebook-author', 'wittyebook-format', 'wittyebook-genre', 'wittyebook-admin'])
+  assert.deepEqual(manifest.ui.documents, ['screens.json'])
+  const admin = screens.pages.find((p) => p.id === 'wittyebook-admin')
   assert.equal(admin.kind, 'custom')
   assert.ok(admin.sections.some((x) => x.component === 'Text' && !x.when), 'text for everyone, with no library and for non-administrators')
   const scan = admin.sections.find((x) => x.id === 'scan')
   assert.deepEqual([scan.source, scan.repeat], [{ item: '$each', type: 'libraryScan' }, { over: 'libraries', kinds: ['books'] }])
   assert.ok(scan.props.empty === 'message' && /administrators/.test(scan.props.emptyText), 'non-administrators are told, not shown nothing')
   assert.ok(admin.sections.some((x) => x.component === 'Button' && !x.when), 'a button a remote can stop on, always there')
-  assert.deepEqual(screens.navigation.map((n) => [n.page, n.when, n.placement]), [['wittyebook-admin', { admin: true, hasLibrary: 'books' }, { phone: 'more', tv: 'hidden' }]])
+  assert.deepEqual(screens.navigation.map((n) => [n.page, n.when, n.placement]), [['wittyebook', { hasLibrary: 'books' }, { phone: 'more' }], ['wittyebook-admin', { admin: true, hasLibrary: 'books' }, { phone: 'more', tv: 'hidden' }]])
   // The names in the SDK's schemas/sdui/9/catalogue/icons.json (at the pinned revision).
   const icons = ['album', 'artist', 'audiobook', 'book', 'calendar', 'chart', 'check', 'clock', 'close', 'collection', 'comic', 'devices', 'disc', 'download', 'expand', 'filter', 'fire', 'folder', 'game', 'globe', 'grid', 'guide', 'heart', 'history', 'home', 'info', 'kids', 'library', 'list', 'live', 'mic', 'more', 'movie', 'music', 'photo', 'play', 'plug', 'plus', 'podcast', 'radio', 'record', 'search', 'settings', 'share', 'show', 'shuffle', 'sort', 'sparkles', 'star', 'tv', 'user', 'users', 'video', 'warning']
   const named = new Set()
