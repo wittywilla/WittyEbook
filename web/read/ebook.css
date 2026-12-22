@@ -1,0 +1,26 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* Copyright (C) 2026 WittyWilla and contributors */
+/* WittyEbook's view: the shared view tokens (--surface, --text, --accent, ... set by the bridge on :root)
+   and WittyInk's own sheets (kit.css and reader.css, on those tokens). This sheet is the page area, the book-view fold and the brightness
+   and warmth layers. */
+html, body, #root { height: 100%; margin: 0; }
+.wk-fail { display: grid; place-items: center; height: 100%; padding: 24px; text-align: center; color: var(--text-muted); font: 15px/1.5 var(--font); }
+
+.epub2 { transition: background .3s; }
+.epub-page { position: absolute; top: 18px; bottom: 26px; font-size: 16px; }
+/* Paged: the top and bottom margins every page shares (in columns the
+   body's own padding would only reach the first and last page). */
+.paged .epub-page { top: max(54px, calc(env(safe-area-inset-top) + 46px)); bottom: max(62px, calc(env(safe-area-inset-bottom) + 54px)); }
+/* The chapter's shadow root is on this element: it is the page, laid out and scrolled by the reader. What the chapter
+   says of its own `html` and `body` is rules on :host inside, so nothing here sets its colours or fonts. */
+.wk-box { position: absolute; inset: 0; width: 100%; height: 100%; outline: none; }
+/* Tab reaches the page itself: the app's focus ring, inside its edge. */
+.wk-box:focus-visible { outline: 2px solid var(--focus, var(--accent)); outline-offset: -2px; }
+/* The fold between two pages: a soft shadow either side of the gutter. */
+.epub-spine { position: absolute; top: 0; bottom: 0; left: 50%; width: 64px; transform: translateX(-50%); pointer-events: none;
+  background: linear-gradient(90deg, transparent, rgba(0,0,0,.045) 38%, rgba(0,0,0,.11) 49.5%, rgba(255,255,255,.05) 50.5%, rgba(0,0,0,.045) 62%, transparent); }
+.theme-dark .epub-spine, .theme-black .epub-spine { background: linear-gradient(90deg, transparent, rgba(0,0,0,.25) 49.5%, rgba(255,255,255,.035) 50.5%, transparent); }
+.epub-light { position: absolute; inset: 0; pointer-events: none; z-index: 2; transition: background .2s; }
+.epub-light.warm { mix-blend-mode: multiply; }
+.epub-mini-progress { position: absolute; bottom: max(6px, env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); font: 500 11px var(--font); letter-spacing: .02em; opacity: .42; pointer-events: none; font-variant-numeric: tabular-nums; }
+@media (prefers-reduced-motion: reduce) { .epub2, .epub-light { transition: none; } }
