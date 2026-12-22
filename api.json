@@ -1014,16 +1014,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "required": [
-                    "items"
-                  ],
-                  "properties": {
-                    "items": {
-                      "type": "object",
-                      "description": "By item id: `bookmarks`, `notes` and `reading`, as in a file of notes (docs/DATA.md)."
-                    }
-                  }
+                  "$ref": "#/components/schemas/KeptFile"
                 }
               }
             }
@@ -1065,22 +1056,13 @@
         "summary": "Takes in what was exported.",
         "description": "Joined by `id`; the newer `at` stays. What is of books they may not open is left out.",
         "x-witty-auth": "user",
-        "x-witty-max-body": "32MB",
+        "x-witty-max-body": 33554432,
         "requestBody": {
           "required": true,
           "content": {
             "application/json": {
               "schema": {
-                "type": "object",
-                "required": [
-                  "items"
-                ],
-                "properties": {
-                  "items": {
-                    "type": "object",
-                    "description": "By item id: `bookmarks`, `notes` and `reading` (docs/DATA.md)."
-                  }
-                }
+                "$ref": "#/components/schemas/KeptIn"
               }
             }
           }
@@ -1091,12 +1073,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "taken": {
-                      "type": "integer"
-                    }
-                  }
+                  "$ref": "#/components/schemas/KeptTaken"
                 }
               }
             }
@@ -1851,6 +1828,38 @@
             "type": "integer",
             "minimum": 0,
             "description": "How many notes were new."
+          }
+        }
+      },
+      "KeptFile": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "object",
+            "description": "By item id: `bookmarks`, `notes` and `reading`, as in a file of notes (docs/DATA.md)."
+          }
+        }
+      },
+      "KeptIn": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "object",
+            "description": "By item id: `bookmarks`, `notes` and `reading` (docs/DATA.md)."
+          }
+        }
+      },
+      "KeptTaken": {
+        "type": "object",
+        "properties": {
+          "taken": {
+            "type": "integer"
           }
         }
       }

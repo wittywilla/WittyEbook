@@ -22,8 +22,8 @@ tracing = "0.1"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "bmp", "webp"] }
 resvg = { version = "0.51", default-features = false }
 ureq = { version = "3", default-features = false, features = ["rustls"] }
-witty = { git = "https://github.com/wittywilla/WittyMediaSDK", rev = "34772969b8f5627f186ce9a20e5abcaf39593c90" }
-witty-ink = { git = "https://github.com/wittywilla/WittyInk", rev = "88174ae5f6557ee1f3c6462cfdf225af481a9fba" }
+witty = { git = "https://github.com/wittywilla/WittyMediaSDK", rev = "7941de8bd058140ad179b49237d2faf63f1659a2" }
+witty-ink = { git = "https://github.com/wittywilla/WittyInk", rev = "7930c5c95741c6b5b6ba1edd4a065c178f92a126" }
 witty-ebook = { path = "../witty-ebook", features = ["store"] }
 
 [target.'cfg(any(target_os = "linux", target_os = "android"))'.dependencies]
