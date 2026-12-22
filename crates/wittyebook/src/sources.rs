@@ -193,6 +193,7 @@ pub(crate) fn book_of(it: &Item) -> Book {
         host_done: seen.is_some_and(|w| w.done),
         host_begun: seen.is_some_and(|w| w.position.unwrap_or(0.0) > 0.0),
         host_at: seen.and_then(|w| w.at).map_or(0, |t| t.as_second()),
+        host_position: seen.and_then(|w| w.position).filter(|p| p.is_finite() && *p > 0.0).unwrap_or(0.0),
         ..Book::default()
     };
     book.fill(field);

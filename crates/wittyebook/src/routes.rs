@@ -193,7 +193,7 @@ async fn export_notes(witty::web::State(app): AppState, cx: Cx, Path(item): Path
 pub async fn do_get_place<H: Hosting>(app: &App, host: &H, who: &Who, item: &str) -> Result<Value, Fail> {
     let item = notes::item_id(item)?;
     host.visible(item).await?;
-    Ok(json!({"place": app.state.db()?.place(&who.id, item)?}))
+    Ok(app.state.db()?.place(&who.id, item)?.map_or_else(|| json!({}), |p| json!({"place": p})))
 }
 
 /// PUT /reader/{item}/place: the reader keeps where the person is.

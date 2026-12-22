@@ -1414,7 +1414,7 @@
             "type": "integer"
           },
           "itemId": {
-            "type": "integer"
+            "type": "string"
           },
           "kind": {
             "type": "string",

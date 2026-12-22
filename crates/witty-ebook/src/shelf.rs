@@ -57,6 +57,8 @@ pub struct Book {
     pub host_begun: bool,
     /// When the host last saw them read it, in Unix seconds.
     pub host_at: i64,
+    /// Where the host has them in it, in the reader's count. 0: at the start, or it doesn't say.
+    pub host_position: f64,
 }
 
 /// A text or a number of an item's fields, as text.
@@ -152,27 +154,24 @@ pub struct Seen<'a> {
 }
 
 impl<'a> Seen<'a> {
-    /// What the reader kept, and what the host has seen: the later one when the host says it is finished.
+    /// How far the person is: what the reader kept or what the host has, whichever is newer. A host that
+    /// never saw them in it has no say.
     pub fn of(book: &'a Book, own: Option<&Place>) -> Self {
-        let host = if book.host_done {
-            Reading::Done
-        } else if book.host_begun {
-            Reading::Begun(0.0)
-        } else {
-            Reading::Not
-        };
+        let share = |p: &Place| if p.done { Reading::Done } else if p.position > 0.0 || p.total > 0.0 { Reading::Begun(p.share()) } else { Reading::Not };
         let (reading, at) = match own {
-            Some(p) if !(book.host_done && book.host_at > p.at) => {
-                let r = if p.done {
+            Some(p) if book.host_at <= p.at => (share(p), p.at),
+            _ => {
+                let host = if book.host_done {
                     Reading::Done
-                } else if p.position > 0.0 || p.total > 0.0 {
-                    Reading::Begun(p.share())
+                } else if book.host_begun {
+                    // The host keeps no total: the one the reader saw says how far that is.
+                    let total = own.map_or(0.0, |p| p.total);
+                    Reading::Begun(if total > 0.0 { (book.host_position / total).clamp(0.0, 1.0) } else { 0.0 })
                 } else {
                     Reading::Not
                 };
-                (r, p.at)
+                (host, book.host_at)
             }
-            _ => (host, book.host_at),
         };
         Self { book, reading, at }
     }
