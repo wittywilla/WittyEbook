@@ -2114,25 +2114,6 @@ checksum = "1ebf944e87a7c253233ad6766e082e3cd714b5d03812acc24c318f549614536e"
 [[package]]
 name = "witty"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyModule?rev=ac2013ed3f3ed406ed2718d278d5e81e1fc5fdd3#ac2013ed3f3ed406ed2718d278d5e81e1fc5fdd3"
-dependencies = [
- "axum",
- "base64 0.22.1",
- "futures-util",
- "jiff",
- "serde",
- "serde_json",
- "serde_urlencoded",
- "subtle",
- "tokio",
- "tokio-tungstenite",
- "tower-http",
- "witty-api 0.10.0-alpha (git+https://github.com/wittywilla/WittyModule?rev=ac2013ed3f3ed406ed2718d278d5e81e1fc5fdd3)",
-]
-
-[[package]]
-name = "witty"
-version = "0.10.0-alpha"
 source = "git+https://github.com/wittywilla/WittyModule?rev=df31e3da47d1c3977972102b1b7aafa4735c1ef4#df31e3da47d1c3977972102b1b7aafa4735c1ef4"
 dependencies = [
  "axum",
@@ -2146,26 +2127,8 @@ dependencies = [
  "tokio",
  "tokio-tungstenite",
  "tower-http",
- "witty-api 0.10.0-alpha (git+https://github.com/wittywilla/WittyModule?rev=df31e3da47d1c3977972102b1b7aafa4735c1ef4)",
+ "witty-api",
  "witty-screens",
-]
-
-[[package]]
-name = "witty-api"
-version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyModule?rev=ac2013ed3f3ed406ed2718d278d5e81e1fc5fdd3#ac2013ed3f3ed406ed2718d278d5e81e1fc5fdd3"
-dependencies = [
- "axum",
- "base64 0.22.1",
- "http-body-util",
- "hyper",
- "hyper-util",
- "jiff",
- "percent-encoding",
- "serde",
- "serde_json",
- "tokio",
- "tower",
 ]
 
 [[package]]
@@ -2199,10 +2162,10 @@ dependencies = [
 [[package]]
 name = "witty-ink"
 version = "0.6.0-alpha"
-source = "git+https://github.com/wittywilla/WittyInk?rev=8b5da944cd25ac7c0ba7ad0c0820423a804d4a1e#8b5da944cd25ac7c0ba7ad0c0820423a804d4a1e"
+source = "git+https://github.com/wittywilla/WittyInk?rev=032678568c91906ee40beb2077ddc5cbedc74cc6#032678568c91906ee40beb2077ddc5cbedc74cc6"
 dependencies = [
  "serde_json",
- "witty 0.10.0-alpha (git+https://github.com/wittywilla/WittyModule?rev=ac2013ed3f3ed406ed2718d278d5e81e1fc5fdd3)",
+ "witty",
 ]
 
 [[package]]
@@ -2235,7 +2198,7 @@ dependencies = [
  "tokio",
  "tracing",
  "ureq",
- "witty 0.10.0-alpha (git+https://github.com/wittywilla/WittyModule?rev=df31e3da47d1c3977972102b1b7aafa4735c1ef4)",
+ "witty",
  "witty-ebook",
  "witty-ink",
 ]

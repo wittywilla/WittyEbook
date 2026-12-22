@@ -14,7 +14,7 @@
   "repository": "github:wittywilla/WittyEbook",
   "private": true,
   "dependencies": {
-    "@wittywilla/wittyink": "git+https://github.com/wittywilla/WittyInk.git#8b5da944cd25ac7c0ba7ad0c0820423a804d4a1e",
+    "@wittywilla/wittyink": "git+https://github.com/wittywilla/WittyInk.git#032678568c91906ee40beb2077ddc5cbedc74cc6",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
   },
