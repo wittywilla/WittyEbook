@@ -7,6 +7,7 @@
 import { createRoot } from 'react-dom/client'
 import { adaptHost, HostContext } from '@wittywilla/wittyink'
 import '@wittywilla/wittyink/kit.css'
+import { listen } from '../remote'
 import { connect } from '../witty.js'
 import { Failed, type Words } from '../failed'
 import { keepPlace } from '../place'
@@ -36,6 +37,7 @@ async function open() {
   try {
     if (!witty) {
       witty = await connect()
+      listen(witty as never)
       document.documentElement.dataset.mode = witty.hello.theme?.mode ?? 'dark'
       witty.on('theme.changed', (t: { mode?: string }) => { if (t?.mode) document.documentElement.dataset.mode = t.mode })
     }

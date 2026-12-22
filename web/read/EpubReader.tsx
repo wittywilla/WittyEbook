@@ -21,6 +21,7 @@ import { centerline, cite, colorName, Define, exportNotes, Field, fill, Highligh
 import './ebook.css'
 import { turnFor } from './turnKeys'
 import type { Finishing } from '../place'
+import { onRemote } from '../remote'
 import { clearSelection, loadChapter, mountBox, offsetAtPoint, origin, resolveResources, selectedRange, textIndex, type Box, type TextIdx } from './chapterBox'
 import { isNoteLink, resolveLink } from './links'
 import { fromLocator, locator } from './locator'
@@ -482,6 +483,20 @@ export default function EpubReader() {
     }
     goChapter(chapter + dir, { frac: dir < 0 ? 0.9999 : 0 })
   }
+  // A remote's next and previous turn the page; at either end of the book it is left to the app.
+  const remote = useRef<Parameters<typeof onRemote>[0]>(() => false)
+  remote.current = (to) => {
+    if (to === 'stop') { close(); return true }
+    const dir = to === 'next' ? 1 : -1
+    const el = pageEl.current
+    const atEnd = dir > 0
+      ? chapter >= spine.length - 1 && (paged ? page >= pages - 1 : !!el && el.scrollTop + el.clientHeight >= el.scrollHeight - 4)
+      : chapter <= 0 && (paged ? page <= 0 : !!el && el.scrollTop <= 0)
+    if (atEnd) return false
+    turn(dir)
+    return true
+  }
+  useEffect(() => onRemote((to) => remote.current(to)), [])
 
   const onKey = (e: KeyboardEvent) => {
     if (((e.composedPath()[0] ?? e.target) as HTMLElement)?.closest?.('input, textarea, select')) return
