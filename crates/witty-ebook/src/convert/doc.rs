@@ -126,7 +126,7 @@ impl<'a> Ole<'a> {
                 o.mini = mini[..n].to_vec();
             }
             if let Ok(raw) = o.chain(u32le(d, 60).ok_or(Error::Damaged)?, MAX_ENTRY) {
-                o.mini_fat = raw.chunks_exact(4).map(|c| u32::from_le_bytes([c[0], c[1], c[2], c[3]])).collect();
+                o.mini_fat = raw.as_chunks::<4>().0.iter().map(|c| u32::from_le_bytes(*c)).collect();
             }
         }
         Ok(o)
