@@ -399,7 +399,7 @@ fn decode_named(data: &[u8], label: &str) -> Option<String> {
 pub(crate) fn decode_utf16(b: &[u8]) -> String {
     let le = b.first() == Some(&0xFF);
     let b = b.get(2..).unwrap_or(&[]);
-    let units = b.chunks_exact(2).map(|p| if le { u16::from(p[0]) | u16::from(p[1]) << 8 } else { u16::from(p[0]) << 8 | u16::from(p[1]) });
+    let units = b.as_chunks::<2>().0.iter().map(|p| if le { u16::from_le_bytes(*p) } else { u16::from_be_bytes(*p) });
     char::decode_utf16(units).map(|r| r.unwrap_or('\u{FFFD}')).collect()
 }
 

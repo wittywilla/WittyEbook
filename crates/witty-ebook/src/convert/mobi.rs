@@ -310,15 +310,14 @@ impl Env for Pics<'_, '_> {
                 return None;
             }
             (v - 1) as usize
-        } else if let Some(code) = src.strip_prefix("kindle:embed:") {
+        } else {
+            let code = src.strip_prefix("kindle:embed:")?;
             let code = code.split('?').next().unwrap_or("");
             let v = i64::from_str_radix(code, 32).ok()?;
             if v <= 0 || v > i64::from(i32::MAX) {
                 return None;
             }
             (v - 1) as usize
-        } else {
-            return None;
         };
         let name = Pics::image(self, n);
         if name.is_empty() { None } else { Some(format!("images/{name}")) }

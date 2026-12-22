@@ -4,6 +4,7 @@ use std::io::Write;
 
 mod convert_tests;
 mod epub_tests;
+mod format_tests;
 mod fuzz;
 mod reading_tests;
 
