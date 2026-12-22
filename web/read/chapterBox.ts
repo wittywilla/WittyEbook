@@ -119,11 +119,11 @@ export function clearSelection(box: Pick<Box, 'root'>, doc: Document = document)
 
 /** The text offset under a point of the viewport, or -1. */
 export function offsetAtPoint(box: Pick<Box, 'root' | 'body'>, idx: TextIdx, x: number, y: number, doc: Document = document): number {
-  const d = doc as Document & { caretPositionFromPoint?: (x: number, y: number, o?: { shadowRoots: ShadowRoot[] }) => { offsetNode: Node; offset: number } | null; caretRangeFromPoint?: (x: number, y: number) => Range | null }
+  const d = doc as Omit<Document, 'caretPositionFromPoint' | 'caretRangeFromPoint'> & { caretPositionFromPoint?: (x: number, y: number, o?: { shadowRoots: ShadowRoot[] }) => { offsetNode: Node; offset: number } | null; caretRangeFromPoint?: (x: number, y: number) => Range | null }
   let node: Node | null = null
   let off = 0
   if (d.caretPositionFromPoint) {
-    let c = null
+    let c: { offsetNode: Node; offset: number } | null = null
     try { c = d.caretPositionFromPoint(x, y, { shadowRoots: [box.root] }) } catch { c = d.caretPositionFromPoint(x, y) }
     if (c) { node = c.offsetNode; off = c.offset }
   }

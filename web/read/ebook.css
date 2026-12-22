@@ -4,7 +4,11 @@
    and WittyInk's own sheets (kit.css and reader.css, on those tokens). This sheet is the page area, the book-view fold and the brightness
    and warmth layers. */
 html, body, #root { height: 100%; margin: 0; }
-.wk-fail { display: grid; place-items: center; height: 100%; padding: 24px; text-align: center; color: var(--text-muted); font: 15px/1.5 var(--font); }
+/* A chapter that couldn't be loaded says so where it would have been. */
+.epub-lost { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 12px; padding: 24px; text-align: center; font: 15px/1.5 var(--font); }
+.epub-lost b { font-size: 18px; }
+.epub-lost div { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; }
+.epub-lost button { min-height: 44px; }
 
 .epub2 { transition: background .3s; }
 .epub-page { position: absolute; top: 18px; bottom: 26px; font-size: 16px; }

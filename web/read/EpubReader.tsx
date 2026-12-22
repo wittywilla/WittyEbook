@@ -20,6 +20,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { centerline, cite, colorName, Define, exportNotes, Field, fill, HighlightEditor, hits, IconBack, IconBookmark, IconClose, IconContents, IconHandwriting, IconNext, IconNotes, IconPrev, IconSearch, IconSettings, IconSpeaker, IconStop, InkBar, InkDefs, InkStroke, loadInk, NotesPanel, outline, pointPressure, Range, saveInk, SelectionBar, settingBool, settingEnum, settingInt, laterSaver, Sheet, useAnnotations, useColorLabels, useHost, type Ann, type ReaderHost, type DrawTool, type InkPrefs, type Stroke } from '@wittywilla/wittyink'
 import './ebook.css'
 import { turnFor } from './turnKeys'
+import type { Finishing } from '../place'
 import { clearSelection, loadChapter, mountBox, offsetAtPoint, origin, resolveResources, selectedRange, textIndex, type Box, type TextIdx } from './chapterBox'
 import { isNoteLink, resolveLink } from './links'
 import { fromLocator, locator } from './locator'
@@ -148,7 +149,7 @@ const unwrap = (m: Element) => m.replaceWith(...Array.from(m.childNodes))
 
 
 export default function EpubReader() {
-  const host = useHost()
+  const host = useHost() as ReturnType<typeof useHost> & Finishing
   // What has been reported to the host's log already: once each, not per retry.
   const reported = useRef(new Set<number>())
   const searchReported = useRef(false)
@@ -220,6 +221,10 @@ export default function EpubReader() {
   // A mouse near the top or bottom edge brings the bars back.
   const edgeHover = (y: number) => { if (y < 72 || y > window.innerHeight - 96) pokeBar() }
 
+
+  // A chapter that couldn't be loaded, and how often it was asked for again.
+  const [lost, setLost] = useState(false)
+  const [again, setAgain] = useState(0)
 
   // The place is "<chapter>.<fraction>"; the kit saves it a moment after the last turn.
   const save = useCallback((pos: number) => {
@@ -413,7 +418,7 @@ export default function EpubReader() {
   const htmlOf = (i: number): Promise<string> => {
     const have = ready.current.get(i)
     if (have) return have
-    const made = host.epub!.chapterHtml(spine[i]).then(async (h) => {
+    const made = host.epub!.chapterHtml!(spine[i]).then(async (h) => {
       if (!trusted.current) {
         const u = new URL(await Promise.resolve(host.epub!.chapterUrl(spine[i])))
         trusted.current = u.origin + u.pathname
@@ -431,19 +436,21 @@ export default function EpubReader() {
     const box = boxRef.current ?? (boxRef.current = mountBox(el))
     let current = true
     loaded.current = false
+    setLost(false)
     htmlOf(chapter).then((html) => {
       if (!current) return
       loadChapter(box, html, trusted.current)
       shown.current = chapter
       onLoad()
+      requestAnimationFrame(() => H.current.scroll?.(null)) // a last chapter that fits the screen is read without scrolling
       if (chapter + 1 < spine.length) void htmlOf(chapter + 1).catch(() => {})
     }).catch((e) => {
       if (!current) return
       if (!reported.current.has(chapter)) { reported.current.add(chapter); host.report?.('warn', 'a chapter could not be loaded', { stack: errText(e), page: String(chapter + 1) }) }
-      toast('This chapter could not be loaded')
+      setLost(true)
     })
     return () => { current = false }
-  }, [chapter]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [chapter, again]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { relayout() }, [p.layout, p.font, p.family, p.line, p.margin, p.justify, p.theme, cols, inkMode]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     let raf = 0
@@ -453,7 +460,7 @@ export default function EpubReader() {
   })
   useEffect(() => { paint() }, [paint])
   useEffect(() => { if (inkMode) { setSel(null); setEdit(null); const d = doc(); if (d) clearSelection(d) } }, [inkMode]) // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { if (paged && loaded.current) save(locator(chapter, textFrac())) }, [chapter, page, pages, paged, save]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (paged && loaded.current) { save(locator(chapter, textFrac())); host.finished?.(chapter === spine.length - 1 && page >= pages - 1) } }, [chapter, page, pages, paged, save]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // ---------------------------------------------------------- navigation
   const goChapter = (c: number, to: { frac?: number; quote?: { quote: string; prefix: string }; anchor?: string } = {}) => {
@@ -463,6 +470,7 @@ export default function EpubReader() {
     else { loaded.current = false; setChapter(c) }
   }
   const turn = (dir: 1 | -1) => {
+    if (lost) { goChapter(chapter + dir, { frac: dir < 0 ? 0.9999 : 0 }); return } // past the chapter that couldn't be loaded
     if (!loaded.current) return // the next chapter is still loading (a held arrow key must not race through the book)
     setSel(null); setEdit(null); setFoot(null)
     turnTimes.current = [...turnTimes.current.slice(-20), Date.now()]
@@ -513,7 +521,7 @@ export default function EpubReader() {
     }
     const showNote = (text: string) => { if (text) setFoot({ text: text.slice(0, 2000), chapter: c, anchor }); else goChapter(c, { anchor }) }
     if (c === chapter) { showNote(pick(doc()!.root)); return }
-    host.epub!.chapterHtml(spine[c]).then((t) => {
+    host.epub!.chapterHtml!(spine[c]).then((t) => {
       const d = new DOMParser().parseFromString(t, 'text/html')
       showNote(pick(d))
     }).catch((e) => {
@@ -776,8 +784,11 @@ export default function EpubReader() {
     },
     scroll: () => {
       if (paged) return
-      const el = doc()!.el
-      save(locator(chapter, el.scrollTop + el.clientHeight >= el.scrollHeight - 4 ? 0.9999 : textFrac()))
+      const el = doc()?.el
+      if (!el) return
+      const end = el.scrollTop + el.clientHeight >= el.scrollHeight - 4
+      save(locator(chapter, end ? 0.9999 : textFrac()))
+      host.finished?.(end && chapter === spine.length - 1)
       setTick((t) => t + 1)
     },
   }
@@ -823,6 +834,16 @@ export default function EpubReader() {
           <path ref={live} strokeLinecap="round" strokeLinejoin="round" />
         </svg>
       </div>
+      {lost && (
+        <div className="epub-lost" role="alert" style={{ background: bg }}>
+          <b>This chapter can't be shown</b>
+          <span>The server couldn't read it, or didn't answer. The rest of the book is still here.</span>
+          <div>
+            <button type="button" className="btn sm" autoFocus onClick={() => { pageEl.current?.focus({ preventScroll: true }); setAgain((n) => n + 1) }}>Try again</button>
+            {chapter + 1 < spine.length && <button type="button" className="btn sm ghost" onClick={() => goChapter(chapter + 1)}>Next chapter</button>}
+          </div>
+        </div>
+      )}
       {cols === 2 && paged && <div className="epub-spine" aria-hidden="true" />}
       {/* Brightness and warmth are layers over the page (nothing in the book changes). */}
       <div className="epub-light" style={{ background: `rgba(0,0,0,${1 - p.brightness})` }} aria-hidden="true" />

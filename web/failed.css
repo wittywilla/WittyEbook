@@ -1,0 +1,8 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* Copyright (C) 2026 WittyWilla and contributors */
+.wk-failed { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 12px; padding: 24px; text-align: center; background: var(--bg, #0f1115); color: var(--text, #fff); font: 15px/1.5 var(--font, system-ui, sans-serif); }
+.wk-failed h1 { margin: 0; font-size: 20px; line-height: 1.3; }
+.wk-failed p { margin: 0; max-width: 46ch; color: var(--text-muted, #b6bac4); overflow-wrap: anywhere; }
+.wk-failed div { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin-top: 8px; }
+.wk-failed button { min-width: 44px; min-height: 44px; }
+.wk-failed button:focus-visible { outline: 3px solid var(--focus, var(--accent, #7c5cff)); outline-offset: 3px; }
