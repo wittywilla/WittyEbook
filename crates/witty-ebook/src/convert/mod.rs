@@ -9,7 +9,7 @@
 //! [`Error::Protected`](crate::Error::Protected). Nothing here removes it.
 //!
 //! The Go server wrote the result out as an EPUB (`WriteEPUB`); here the chapters are served
-//! directly (see PORT.md).
+//! directly.
 
 use crate::error::{Error, Result};
 use crate::limits::*;

@@ -6,7 +6,7 @@
 //! What a book's environment decides (where a picture comes from, where a link goes, what a style
 //! says) is asked of it before the markup is cleaned, for each value the markup has, by a pass of
 //! the crate's own tokenizer; the cleaner then keeps a value only if the environment gave it an
-//! answer. Differences from the Go sanitiser: see PORT.md.
+//! answer.
 
 use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
