@@ -2,7 +2,7 @@
 
 A reader for the books in your WittyMediaServer libraries.
 
-- Reads EPUB, Kindle and Palm books (MOBI, AZW, AZW3, PDB), FictionBook, Word and OpenDocument files, RTF, Markdown, web pages and plain text. Books with copy protection or a password are said so, and left alone.
+- Reads EPUB, MOBI, AZW, AZW3, PDB, FictionBook, Word and OpenDocument files, RTF, Markdown, web pages and plain text. Books with copy protection or a password are said so, and left alone.
 - Page layouts (one page, two pages, or a scroll), page colours, fonts, text size, spacing, margins, brightness and warmth. Read aloud with your device's own voice.
 - Bookmarks, highlights with notes, and handwriting, kept for each person and brought to a new device with the rest of their account. Search a book, follow its contents and links, and look a word up.
 - Takes a book's title, author and cover when the server scans it.

@@ -1,6 +1,6 @@
 [package]
 name = "witty-ebook"
-description = "Reads books, on disk or from any source: EPUB and the formats the server converts (Kindle, FictionBook, Word, OpenDocument, RTF, Markdown, web pages, text), safe chapters, search and word counts."
+description = "Reads books, on disk or from any source: EPUB and the formats the server converts (MOBI, AZW, AZW3, PDB, FictionBook, Word, OpenDocument, RTF, Markdown, web pages, text), safe chapters, search and word counts."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

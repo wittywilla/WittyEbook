@@ -1,4 +1,4 @@
-//! Kindle and Palm books: a Palm database whose records hold the compressed text and, after it, the
+//! MOBI, AZW, AZW3 and PDB books: a PDB database whose records hold the compressed text and, after it, the
 //! pictures. Older books are one long HTML file; KF8 (AZW3) is many, the pieces of each stored
 //! apart. Both read well enough as text in order.
 
@@ -35,14 +35,14 @@ fn be32(d: &[u8], at: usize) -> Option<u32> {
     Some(u32::from_be_bytes(d.get(at..at.checked_add(4)?)?.try_into().ok()?))
 }
 
-struct Palm<'a> {
+struct Pdb<'a> {
     data: &'a [u8],
     offsets: Vec<usize>,
     typ: [u8; 8],
 }
 
-impl<'a> Palm<'a> {
-    fn read(d: &'a [u8]) -> Result<Palm<'a>> {
+impl<'a> Pdb<'a> {
+    fn read(d: &'a [u8]) -> Result<Pdb<'a>> {
         if d.len() < 78 {
             return Err(Error::NotABook);
         }
@@ -61,7 +61,7 @@ impl<'a> Palm<'a> {
         offsets[n] = d.len();
         let mut typ = [0u8; 8];
         typ.copy_from_slice(&d[60..68]);
-        Ok(Palm { data: d, offsets, typ })
+        Ok(Pdb { data: d, offsets, typ })
     }
 
     fn record(&self, i: isize) -> Option<&'a [u8]> {
@@ -104,7 +104,7 @@ fn parse_header(rec: &[u8]) -> Result<Header> {
         ..Header::default()
     };
     if rec.len() < 16 + 8 || &rec[16..20] != b"MOBI" {
-        return Ok(h); // a plain Palm document
+        return Ok(h); // a plain PDB document
     }
     h.is_mobi = true;
     let mobi_len = be32(rec, 20).unwrap_or(0) as usize;
@@ -166,7 +166,7 @@ fn text_in(b: &[u8], enc: u32) -> String {
     if enc == 65001 { String::from_utf8_lossy(b).into_owned() } else { cp1252(b) }
 }
 
-/// The title, author, description, date and language a Kindle book's first record says.
+/// The title, author, description, date and language a MOBI book's first record says.
 fn fill_details(book: &mut Conv, first: &Header, rec0: &[u8]) {
     if first.is_mobi {
         if first.title_off > 0 && first.title_len > 0 && first.title_off + first.title_len <= rec0.len() && first.title_len < MAX_TITLE {
@@ -183,7 +183,7 @@ fn fill_details(book: &mut Conv, first: &Header, rec0: &[u8]) {
     }
 }
 
-/// A Kindle or Palm book's details from the start of the file alone (its record list and first
+/// A MOBI, AZW or PDB book's details from the start of the file alone (its record list and first
 /// record), for the scan: the text isn't unpacked. A book whose first record isn't within `d` is
 /// [`Error::TooBig`], and one with copy protection [`Error::Protected`].
 pub(super) fn details(d: &[u8]) -> Result<Conv> {
@@ -216,12 +216,12 @@ pub(super) fn details(d: &[u8]) -> Result<Conv> {
     Ok(book)
 }
 
-/// Reads a Kindle or Palm book. A book with copy protection stops here.
+/// Reads a MOBI, AZW or PDB book. A book with copy protection stops here.
 pub(super) fn from_mobi(d: &[u8]) -> Result<Conv> {
     if d.starts_with(&[0xEA, b'D', b'R', b'M', b'I', b'O', b'N', 0xEE]) {
-        return Err(Error::Protected); // Kindle's newer protected format
+        return Err(Error::Protected); // the newer protected format
     }
-    let db = Palm::read(d)?;
+    let db = Pdb::read(d)?;
     if &db.typ != b"BOOKMOBI" && &db.typ != b"TEXtREAd" {
         return Err(Error::NotABook);
     }
@@ -278,7 +278,7 @@ pub(super) fn from_mobi(d: &[u8]) -> Result<Conv> {
 }
 
 struct Pics<'a, 'b> {
-    db: &'a Palm<'a>,
+    db: &'a Pdb<'a>,
     image_base: usize,
     stored: HashMap<usize, String>,
     book: &'b mut Conv,
@@ -419,7 +419,7 @@ fn kf8_parts(text: &str) -> Vec<String> {
 }
 
 /// Unpacks the text records of a section.
-fn mobi_text(db: &Palm<'_>, h: &Header, base: isize) -> Result<String> {
+fn mobi_text(db: &Pdb<'_>, h: &Header, base: isize) -> Result<String> {
     if h.text_records == 0 || base as usize + h.text_records > db.count() {
         return Err(Error::Damaged);
     }
@@ -523,7 +523,7 @@ pub(crate) fn palm_decompress(input: &[u8]) -> Result<Vec<u8>> {
     Ok(out)
 }
 
-/// Undoes the Huffman compression most Kindle books of the mid-2000s to 2010s use (HUFF and CDIC
+/// Undoes the Huffman compression most MOBI and AZW books of the mid-2000s to 2010s use (HUFF and CDIC
 /// records). Dictionary entries may themselves be compressed: they are unpacked once, the first
 /// time they are used, and an entry that needs itself is refused.
 struct Huff {
@@ -542,7 +542,7 @@ struct HuffEntry {
 }
 
 impl Huff {
-    fn new(db: &Palm<'_>, first: isize, count: usize) -> Result<Huff> {
+    fn new(db: &Pdb<'_>, first: isize, count: usize) -> Result<Huff> {
         if !(2..=MAX_HUFF_RECORDS).contains(&count) {
             return Err(Error::Damaged);
         }

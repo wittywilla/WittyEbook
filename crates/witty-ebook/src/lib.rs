@@ -2,7 +2,7 @@
 //!
 //! An EPUB is read straight from a [`Source`] (random access, so the host can answer from ranged
 //! reads): its archive directory, its package and contents, and then one chapter at a time. The
-//! other formats (Kindle and Palm books, FictionBook, Word, OpenDocument, Rich Text, Markdown, web
+//! other formats (MOBI, AZW, AZW3 and PDB books, FictionBook, Word, OpenDocument, Rich Text, Markdown, web
 //! pages and plain text) are converted to chapters the same way the Go server did, and are then
 //! read through the same calls.
 //!
@@ -78,7 +78,7 @@ pub enum Format {
     Odt,
     /// Word 97 to 2003.
     Doc,
-    /// Kindle and Palm books without copy protection (MOBI, AZW, AZW3, PDB).
+    /// MOBI, AZW, AZW3 and PDB books without copy protection.
     Mobi,
 }
 
@@ -253,7 +253,7 @@ fn converted_name(i: usize) -> String {
 
 /// What a book says about itself, read with as little as the format allows, for a scan that may meet
 /// thousands of books: an EPUB reads its archive directory and package; Word and OpenDocument files
-/// their archive directory and one small document; Kindle and Palm books the first megabyte (the
+/// their archive directory and one small document; MOBI, AZW, AZW3 and PDB books the first megabyte (the
 /// record list and first record); FictionBook, Rich Text, Markdown, web pages and text the first
 /// megabyte. Nothing is converted, so a book whose details aren't in what was read is
 /// [`Error::TooBig`] (or [`Error::Unsupported`] for formats that keep none: Word 97, zipped
@@ -342,7 +342,7 @@ impl Book {
     }
 
     /// The book's cover, when it has one that is a picture a browser shows (never SVG) of at most
-    /// `max` bytes: the cover an EPUB's package names, the picture a Kindle book's header points at,
+    /// `max` bytes: the cover an EPUB's package names, the picture a MOBI or AZW book's header points at,
     /// the cover page of a FictionBook, and the thumbnail of a Word or OpenDocument file. It reads
     /// only that picture.
     pub fn cover(&self, max: usize) -> Option<Cover> {

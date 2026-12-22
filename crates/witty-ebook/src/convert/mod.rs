@@ -1,5 +1,5 @@
-//! Books in formats a reader can't show directly, turned into chapters it can: Kindle (MOBI, AZW,
-//! KF8) and Palm books, FictionBook, Word (DOCX and DOC), OpenDocument, Rich Text, Markdown, web
+//! Books in formats a reader can't show directly, turned into chapters it can: MOBI, AZW,
+//! AZW3 and PDB books, FictionBook, Word (DOCX and DOC), OpenDocument, Rich Text, Markdown, web
 //! pages and plain text.
 //!
 //! Every input is treated as hostile. Sizes are checked against what was really read, allocations
@@ -219,7 +219,7 @@ fn convert_inner(data: &[u8], format: Format) -> Result<Conv> {
 }
 
 /// What is read from the start of a book for its details: the record list and first record of a
-/// Kindle book, the head of a text or markup book.
+/// MOBI book, the head of a text or markup book.
 const PROBE: u64 = 1 << 20;
 
 /// A converted book's details, read from `src` with as little as the format allows (see

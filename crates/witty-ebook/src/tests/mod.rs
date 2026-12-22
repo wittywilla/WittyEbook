@@ -81,7 +81,7 @@ pub(crate) fn png() -> Vec<u8> {
     crate::util::b64_decode(PNG_B64).unwrap()
 }
 
-/// A Palm database: a header record and records.
+/// A PDB database: a header record and records.
 pub(crate) fn palm(kind: &str, header: &[u8], records: &[&[u8]]) -> Vec<u8> {
     let mut all: Vec<&[u8]> = vec![header];
     all.extend_from_slice(records);

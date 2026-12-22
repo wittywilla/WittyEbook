@@ -48,10 +48,10 @@ pub fn id_of(path: &str) -> Option<&'static str> {
 pub fn format_name(id: &str) -> &'static str {
     match id {
         "epub" => "EPUB",
-        "mobi" => "Mobipocket",
-        "azw" => "Kindle (AZW)",
-        "azw3" => "Kindle (AZW3)",
-        "pdb" => "Palm",
+        "mobi" => "MOBI",
+        "azw" => "AZW",
+        "azw3" => "AZW3",
+        "pdb" => "PDB",
         "fb2" => "FictionBook",
         "docx" => "Word",
         "odt" => "OpenDocument",

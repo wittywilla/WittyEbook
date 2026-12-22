@@ -2,7 +2,7 @@
 // Copyright (C) 2026 WittyWilla and contributors
 
 //! The formats whose parts need more than a few bytes to make: Word 97, zipped FictionBook,
-//! pictures in Word files, KF8 and Huffman-compressed Kindle books, and the limits of a converted
+//! pictures in Word files, KF8 and Huffman-compressed MOBI and AZW books, and the limits of a converted
 //! book.
 
 use super::*;

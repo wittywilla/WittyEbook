@@ -1,7 +1,7 @@
 //! Every limit of this crate, with its number. A real book is far below all of them; a crafted one
 //! costs no more than these allow. The numbers are the Go server's unless a note says otherwise.
 
-/// The source file of a book that is converted (Kindle, Word, OpenDocument, Palm), in bytes.
+/// The source file of a book that is converted (MOBI, AZW, AZW3, PDB, Word, OpenDocument), in bytes.
 pub const MAX_INPUT: u64 = 256 << 20;
 /// The source file of a text format (txt, md, rtf, html, fb2): more than the longest novels by far.
 pub const MAX_PLAIN_INPUT: u64 = 64 << 20;
@@ -24,7 +24,7 @@ pub const TEXT_CHUNK: usize = 96 << 10;
 pub const MAX_DEPTH: usize = 256;
 /// How deep XML-based formats (FictionBook, Word, OpenDocument) may nest.
 pub const MAX_XML_DEPTH: usize = 512;
-/// Records in a Palm database.
+/// Records in a PDB database.
 pub const MAX_RECORDS: usize = 65535;
 /// Entries in a ZIP-based format that is converted (FictionBook, Word, OpenDocument).
 pub const MAX_CONVERT_ZIP_ENTRIES: usize = 100_000;

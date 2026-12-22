@@ -276,7 +276,7 @@ fn converted_books_give_their_cover_and_details() {
 #[test]
 fn details_are_read_from_the_start_and_not_from_the_whole_book() {
     use std::sync::atomic::Ordering::Relaxed;
-    // A Kindle book of 3 MiB of text: its title is in the first record, and nothing else is read.
+    // A MOBI book of 3 MiB of text: its title is in the first record, and nothing else is read.
     let big = vec![b'x'; 3 << 20];
     let src = Counting::new(palm("BOOKMOBI", &mobi_header(1, 0, 1, "A Title"), &[&big]));
     let d = crate::details(&src, Format::Mobi).unwrap();
@@ -287,7 +287,7 @@ fn details_are_read_from_the_start_and_not_from_the_whole_book() {
     let src = Counting::new(palm("BOOKMOBI", &long_header, &[b"text"]));
     assert_eq!(crate::details(&src, Format::Mobi).unwrap_err(), Error::TooBig);
     assert!(src.bytes.load(Relaxed) <= 1 << 20);
-    // Copy protection is said, and a book with no text records at all is no Kindle book.
+    // Copy protection is said, and a book with no text records at all is no MOBI book.
     let protected = palm("BOOKMOBI", &mobi_header(2, 2, 1, "x"), &[b"garbled"]);
     assert_eq!(crate::details(&protected, Format::Mobi).unwrap_err(), Error::Protected);
     assert_eq!(crate::details(&b"too short".to_vec(), Format::Mobi).unwrap_err(), Error::NotABook);

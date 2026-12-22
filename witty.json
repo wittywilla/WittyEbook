@@ -9,7 +9,7 @@
   "status": "beta",
   "api": "7",
   "server": ">=0.10.0-alpha <0.11.0",
-  "summary": "A reader for books: EPUB, Kindle, FictionBook, Word, OpenDocument, RTF, Markdown, web pages and text, with notes, handwriting and definitions.",
+  "summary": "A reader for books: EPUB, MOBI, AZW, AZW3, PDB, FictionBook, Word, OpenDocument, RTF, Markdown, web pages and text, with notes, handwriting and definitions.",
   "description": "docs/description.md",
   "categories": [
     "books"
