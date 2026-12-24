@@ -7,6 +7,7 @@ What changed in WittyEbook, newest first. What changed before it had a repositor
 
 ### What's new
 
+- The reader takes the look's button corner, and light or dark with it.
 - Pictures inside a book show: title pages too, also ones drawn as a picture or named in another case.
 - A book's dark-mode rules follow the page colour, the bars keep the app's colours, a spread never stands between pages, and bars held open by a keyboard or remote cover no line.
 - A damaged cover picture is left out, so no broken picture is shown.
