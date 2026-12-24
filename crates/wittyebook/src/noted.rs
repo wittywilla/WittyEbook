@@ -57,7 +57,7 @@ impl Noted {
             if notes.get(item).is_some_and(|n| n.size == size && n.reason == reason) {
                 return false;
             }
-            tracing::warn!(cat = "library", item, file, reason, "no cover for a book");
+            tracing::warn!(cat = "library", "no cover for a book: {file} (item {item}): {reason}");
             notes.insert(item.to_owned(), Note { size, reason: reason.to_owned(), hopeless });
             if let Some(path) = &self.file
                 && let Ok(bytes) = serde_json::to_vec(notes)
