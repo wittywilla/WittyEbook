@@ -23,3 +23,13 @@ opt-level = 3
 lto = true
 codegen-units = 1
 strip = true
+
+# What reads the markup of books, as fast in tests as in the program: they time hostile books against a limit.
+[profile.dev.package.ammonia]
+opt-level = 3
+[profile.dev.package.html5ever]
+opt-level = 3
+[profile.dev.package.markup5ever]
+opt-level = 3
+[profile.dev.package.tendril]
+opt-level = 3

@@ -152,3 +152,12 @@ fn deep_xml_is_refused_not_followed() {
     let deep_fb2 = format!("<FictionBook><body>{}</body></FictionBook>", "<section>".repeat(100_000));
     assert!(Book::open_bytes(deep_fb2.into_bytes(), Format::Fb2).is_err());
 }
+
+#[test]
+fn a_named_space_is_the_space_it_stands_for() {
+    let clean = |s: &str| crate::sanitize::sanitize(s, &mut crate::sanitize::Plain, 8_000_000);
+    assert_eq!(
+        clean("<p title=\"a&nbsp;b\">x&nbsp;y &amp;nbsp; &nbsp</p>"),
+        clean("<p title=\"a\u{a0}b\">x\u{a0}y &amp;nbsp; &amp;nbsp</p>")
+    );
+}

@@ -54,7 +54,7 @@ test('every route the reader calls is one api.json documents; the host\'s four a
   // The operation ids the pinned WittyInk kit calls (its `OP`), which are the person routes of every reader module.
   const kit = readFileSync(join(root, 'node_modules/@wittywilla/wittyink/kit/host.ts'), 'utf8')
   const called = new Set([...kit.slice(kit.indexOf('export const OP')).matchAll(/^\s+(\w+): '\w+',?$/gm)].map((m) => m[1]))
-  assert.deepEqual([...called].sort(), ['addAnnotation', 'define', 'getReaderSettings', 'listAnnotations', 'putReaderSettings', 'removeAnnotation', 'updateAnnotation'])
+  assert.deepEqual([...called].sort(), ['addAnnotation', 'addNotesFile', 'define', 'getReaderSettings', 'listAnnotations', 'putReaderSettings', 'removeAnnotation', 'saveNotesFile', 'updateAnnotation'])
   for (const id of called) {
     assert.ok(documented.has(id), `${id} is documented`)
     assert.equal(documented.get(id).op['x-witty-auth'], 'user', `${id} is called by the view as the person`)
@@ -76,7 +76,7 @@ test('witty.json names every format and ending, the scan, the dictionary host an
   assert.deepEqual(manifest.extends.scan.libraryKinds, ['books'])
   assert.equal(manifest.extends.scan.extensions.length, 21)
   for (const e of manifest.extends.scan.extensions) assert.match(e, /^\.[a-z0-9]+$/)
-  assert.deepEqual(manifest.events.subscribe.map((e) => e.type ?? e), ['user.deleted', 'library.item.added', 'library.item.changed'])
+  assert.deepEqual(manifest.events.subscribe.map((e) => e.type ?? e), ['user.deleted', 'library.item.added', 'library.item.changed', 'library.item.removed'])
   assert.equal(manifest.processes.main.run, 'on-demand')
   assert.equal(manifest.processes.main.idleStop, '2m')
   const net = manifest.permissions.find((p) => p.capability === 'network')
