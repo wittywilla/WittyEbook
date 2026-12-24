@@ -32,7 +32,8 @@ fn simple(data: &[u8]) -> bool {
             .any(|t| text.contains(&format!("<{t}")) || text.contains(&format!(":{t}")))
 }
 
-/// The cover as the poster to put: its type and bytes. Nothing when it can't be read or drawn.
+/// The cover as the poster to put: its type and bytes. Nothing when it can't be read or drawn: a damaged picture
+/// would show as a broken one.
 pub fn fit(mime: &str, data: Vec<u8>) -> Option<(&'static str, Vec<u8>)> {
     let kept = match mime {
         "image/png" => Some("image/png"),
@@ -43,6 +44,7 @@ pub fn fit(mime: &str, data: Vec<u8>) -> Option<(&'static str, Vec<u8>)> {
     if let Some(m) = kept
         && data.len() <= MOST_COVER
     {
+        decode(&data)?;
         return Some((m, data));
     }
     let img = if mime == "image/svg+xml" { draw_svg(&data)? } else { decode(&data)? };
@@ -120,6 +122,14 @@ fn jpeg(mut img: DynamicImage) -> Option<(&'static str, Vec<u8>)> {
 #[cfg(test)]
 mod svg_tests {
     use super::*;
+
+    #[test]
+    fn a_damaged_picture_is_no_cover() {
+        assert!(fit("image/png", b"\x89PNG\r\n\x1a\nnot a picture".to_vec()).is_none());
+        let mut good = Vec::new();
+        image::RgbImage::new(4, 6).write_to(&mut Cursor::new(&mut good), image::ImageFormat::Png).unwrap();
+        assert_eq!(fit("image/png", good.clone()), Some(("image/png", good)));
+    }
 
     #[test]
     fn a_drawing_reads_no_file_and_repeats_nothing() {

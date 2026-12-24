@@ -7,6 +7,7 @@ What changed in WittyEbook, newest first. What changed before it had a repositor
 
 ### What's new
 
+- A damaged cover picture is left out, so no broken picture is shown.
 - **Settings read as plain words:** every choice has a name, and explanations are full sentences.
 - A book whose cover is only the picture on its first page shows it.
 - Books already in the library get their covers when the module is updated.
