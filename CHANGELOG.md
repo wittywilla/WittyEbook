@@ -7,6 +7,8 @@ What changed in WittyEbook, newest first. What changed before it had a repositor
 
 ### What's new
 
+- A book whose cover is only the picture on its first page shows it.
+- Books already in the library get their covers when the module is updated.
 - **Covers come after a later scan too:** each book left without one is offered one when a scan of its library finishes.
 - **A cover that can't be made is said in the server's log**, once for each file, with the reason.
 - **With no books library the shelf says so**, and an administrator has a button to add one.

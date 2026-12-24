@@ -76,7 +76,7 @@ test('witty.json names every format and ending, the scan, the dictionary host an
   assert.deepEqual(manifest.extends.scan.libraryKinds, ['books'])
   assert.equal(manifest.extends.scan.extensions.length, 21)
   for (const e of manifest.extends.scan.extensions) assert.match(e, /^\.[a-z0-9]+$/)
-  assert.deepEqual(manifest.events.subscribe.map((e) => e.type ?? e), ['user.deleted', 'library.item.added', 'library.item.changed', 'library.item.removed'])
+  assert.deepEqual(manifest.events.subscribe.map((e) => e.type ?? e), ['user.deleted', 'library.item.added', 'library.item.changed', 'library.item.removed', 'library.scan.finished'])
   assert.equal(manifest.processes.main.run, 'on-demand')
   assert.equal(manifest.processes.main.idleStop, '2m')
   const net = manifest.permissions.find((p) => p.capability === 'network')

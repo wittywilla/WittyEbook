@@ -361,3 +361,20 @@ fn years_are_read_only_from_four_digits() {
     assert_eq!(year(" 1999-12-31 "), Some(1999));
     assert_eq!((year(""), year("99"), year("12345"), year("abcd"), year("0999")), (None, None, None, None, None));
 }
+
+#[test]
+fn a_cover_only_the_first_page_holds_is_found() {
+    let container = br#"<?xml version="1.0"?><container><rootfiles><rootfile full-path="p.opf"/></rootfiles></container>"#;
+    let opf = br#"<package version="2.0"><metadata/><manifest><item id="a" href="t/first.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="a"/></spine></package>"#;
+    let book = |page: &str| {
+        let bytes = zip_of(&[("META-INF/container.xml", container), ("p.opf", opf), ("t/first.xhtml", page.as_bytes()), ("art/front.png", &png())], true);
+        Book::open_bytes(bytes, Format::Epub).unwrap().cover(2 << 20).map(|c| c.mime)
+    };
+    let picture = r#"<html><body><div><img src="../art/front.png"/></div></body></html>"#;
+    assert_eq!(book(picture), Some("image/png"));
+    let drawing = r#"<html><body><svg><image xlink:href="../art/front.png"/></svg></body></html>"#;
+    assert_eq!(book(drawing), Some("image/png"));
+    // A page of words with a picture in it is no cover.
+    let words = format!(r#"<html><body><img src="../art/front.png"/><p>{}</p></body></html>"#, "word ".repeat(60));
+    assert_eq!(book(&words), None);
+}

@@ -18,6 +18,10 @@ use crate::util::{book_image_type, dir_of, ext_of, join_path, percent_decode, pe
 use crate::zip::Zip;
 use crate::{Info, TocEntry};
 
+/// How much of a first page is read for its picture, and how many letters and figures it may have besides.
+const MAX_COVER_PAGE: usize = 64 << 10;
+const MOST_COVER_WORDS: usize = 120;
+
 /// An open EPUB.
 pub(crate) struct Epub {
     pub zip: Zip,
@@ -556,7 +560,13 @@ impl Epub {
             .iter()
             .find(|(_, h, p)| !h.is_empty() && p.split_whitespace().any(|t| t == "cover-image"))
             .map(|(_, h, _)| h.as_str());
-        let named = if opf.cover_meta.is_empty() { None } else { by_id.get(opf.cover_meta.as_str()).copied().filter(|h| !h.is_empty()) };
+        // Some books name the picture's file where its id belongs.
+        let named = if opf.cover_meta.is_empty() {
+            None
+        } else {
+            let by_name = || opf.manifest.iter().map(|(_, h, _)| h.as_str()).find(|h| *h == opf.cover_meta);
+            by_id.get(opf.cover_meta.as_str()).copied().filter(|h| !h.is_empty()).or_else(by_name)
+        };
         let cover = marked.or(named).map(&resolve).unwrap_or_default();
         Ok(Epub {
             zip,
@@ -604,21 +614,51 @@ impl Epub {
         }
     }
 
-    /// The cover picture, when the package names one and it is a picture a browser shows (not SVG)
-    /// of at most `max` bytes: its media type and bytes.
+    /// The cover picture, of at most `max` bytes, as a picture a browser shows or a vector (the caller draws it; it is
+    /// never put in a chapter): its media type and bytes. It is the one the package names, else the picture the
+    /// book's first page is made of.
     pub fn cover(&self, src: &dyn Source, max: usize) -> Option<(&'static str, Vec<u8>)> {
-        if self.cover.is_empty() {
-            return None;
+        if !self.cover.is_empty()
+            && let Some(found) = self.picture(src, &self.cover, max)
+        {
+            return Some(found);
         }
-        let idx = self.entry(&self.cover)?;
-        let bytes = self.zip.read(src, idx, max).ok()?;
-        // A vector cover is given as a vector (the caller draws it; it is never put in a chapter).
+        // What the package names may be the page that shows the cover.
+        let named = Some(self.cover.as_str()).filter(|c| book_document(c));
+        let page = named.or_else(|| self.spine.first().map(String::as_str))?;
+        self.picture(src, &self.page_picture(src, page)?, max)
+    }
+
+    fn picture(&self, src: &dyn Source, path: &str, max: usize) -> Option<(&'static str, Vec<u8>)> {
+        let bytes = self.zip.read(src, self.entry(path)?, max).ok()?;
         let mime = match crate::util::image_type(&bytes) {
             Some((mime, _)) => mime,
             None if looks_like_svg(&bytes) => "image/svg+xml",
             None => return None,
         };
         Some((mime, bytes))
+    }
+
+    /// The first picture of a page that says next to nothing else, by its path in the archive.
+    fn page_picture(&self, src: &dyn Source, page: &str) -> Option<String> {
+        let idx = self.entry(page)?;
+        let raw = self.zip.read_prefix(src, idx, MAX_COVER_PAGE).ok()?;
+        let text = decode_text(&raw);
+        let (mut found, mut in_body, mut letters) = (None, false, 0);
+        for t in Lexer::new(&text, true) {
+            match t {
+                Tok::Start { name, attrs, .. } => match local(name) {
+                    "body" => in_body = true,
+                    "img" if found.is_none() => found = attr_local(&attrs, "src"),
+                    "image" if found.is_none() => found = attr_local(&attrs, "href"),
+                    _ => {}
+                },
+                Tok::Text(words) if in_body => letters += words.chars().filter(|c| c.is_alphanumeric()).count(),
+                _ => {}
+            }
+        }
+        let found = found.filter(|f| !f.contains(':') && letters <= MOST_COVER_WORDS)?;
+        Some(join_path(&dir_of(&self.zip.entries[idx].name), &found))
     }
 
     /// A chapter (or any other document of the book) as safe HTML: scripts, frames, objects, forms,

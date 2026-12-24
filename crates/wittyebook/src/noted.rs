@@ -44,6 +44,12 @@ impl Noted {
         self.with(|n| n.get(item).is_some_and(|n| n.hopeless && n.size == size))
     }
 
+    /// Another version of the module may draw what this one couldn't: everything is looked at again. What was said
+    /// isn't said again.
+    pub fn look_again(&self) {
+        self.with(|n| n.values_mut().for_each(|n| n.hopeless = false));
+    }
+
     /// Says why an item has no cover, unless that was said of this file before. `file` is its name in the library.
     /// Returns whether it was said now.
     pub fn warn(&self, item: &str, file: &str, size: u64, reason: &str, hopeless: bool) -> bool {
