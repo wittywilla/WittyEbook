@@ -7,6 +7,7 @@ What changed in WittyEbook, newest first. What changed before it had a repositor
 
 ### What's new
 
+- **Settings read as plain words:** every choice has a name, and explanations are full sentences.
 - A book whose cover is only the picture on its first page shows it.
 - Books already in the library get their covers when the module is updated.
 - **Covers come after a later scan too:** each book left without one is offered one when a scan of its library finishes.
