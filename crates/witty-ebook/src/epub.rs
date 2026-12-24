@@ -6,6 +6,7 @@
 //! view loads one by one through the same route (see [`Epub::chapter`] and [`Epub::resource`]), so
 //! that only the markup counts toward the size of a chapter.
 
+use std::borrow::Cow;
 use std::collections::HashMap;
 
 use crate::css::{clean_declarations, clean_sheet};
@@ -588,10 +589,9 @@ impl Epub {
     /// An archive entry by the path a document names: as written, or with `%20` and the like decoded.
     fn lookup(zip: &Zip, path: &str) -> Option<usize> {
         let p = path.split('#').next().unwrap_or("");
-        zip.find(p).or_else(|| {
-            let d = percent_decode(p);
-            if d != p { zip.find(&d) } else { None }
-        })
+        let decoded = percent_decode(p);
+        // Some books name a file in another case than the archive has it.
+        zip.find(p).or_else(|| zip.find(&decoded)).or_else(|| zip.find_ci(&decoded))
     }
 
     pub(crate) fn entry(&self, path: &str) -> Option<usize> {
@@ -676,7 +676,8 @@ impl Epub {
             return Err(Error::NotFound);
         }
         let raw = self.zip.read_prefix(src, idx, MAX_CHAPTER_TEXT as usize)?;
-        let text = decode_text(&raw);
+        let decoded = decode_text(&raw);
+        let text = unwrap_pictures(&decoded);
         let name = self.zip.entries[idx].name.clone();
         let mut env = EpubEnv { epub: self, src, dir: dir_of(&name), css: String::new(), sheets: 0, pictures: 0 };
         let body = sanitize(&text, &mut env, MAX_CHAPTER_OUTPUT - MAX_CHAPTER_STYLES);
@@ -698,6 +699,39 @@ impl Epub {
         let mime = book_image_type(&bytes).or_else(|| font_type(&bytes)).ok_or(Error::NotFound)?;
         Ok((mime, bytes))
     }
+}
+
+/// A drawing that only holds pictures, as many title pages are made, becomes those pictures: drawings are left out of
+/// a chapter.
+fn unwrap_pictures(text: &str) -> Cow<'_, str> {
+    if !text.contains("<svg") {
+        return Cow::Borrowed(text);
+    }
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(start) = rest.find("<svg") {
+        let Some(length) = rest[start..].find("</svg>") else { break };
+        let drawing = &rest[start..start + length + 6];
+        let (mut pictures, mut words) = (String::new(), false);
+        for t in Lexer::new(drawing, true) {
+            match t {
+                Tok::Start { name, attrs, .. } if local(name) == "image" => {
+                    if let Some(href) = attr_local(&attrs, "href") {
+                        pictures.push_str("<img src=\"");
+                        pictures.push_str(&href.replace('&', "&amp;").replace('"', "&quot;").replace('<', "&lt;"));
+                        pictures.push_str("\" alt=\"\"/>");
+                    }
+                }
+                Tok::Start { name, .. } => words |= local(name) == "text",
+                _ => {}
+            }
+        }
+        out.push_str(&rest[..start]);
+        out.push_str(if pictures.is_empty() || words { drawing } else { &pictures });
+        rest = &rest[start + length + 6..];
+    }
+    out.push_str(rest);
+    Cow::Owned(out)
 }
 
 struct EpubEnv<'a> {

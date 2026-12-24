@@ -11,6 +11,8 @@ html, body, #root { height: 100%; margin: 0; }
 .epub-lost button { min-height: 44px; }
 
 .epub2 { transition: background .3s; }
+/* Nothing but the reader moves what is on screen: focus on something inside scrolls neither of these. */
+.reader.epub2, .epub-page { overflow: clip; }
 .epub-page { position: absolute; top: 18px; bottom: 26px; font-size: 16px; }
 /* Paged: the top and bottom margins every page shares (in columns the
    body's own padding would only reach the first and last page). */

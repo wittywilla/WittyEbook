@@ -466,6 +466,9 @@ fn finish_tags(html: &str, ans: &Answers) -> String {
                     let mut t = tag.replacen(" recindex=\"", " data-r=\"", 1);
                     t = t.replacen("<img", &format!("<img src=\"{}\"", html_escape::encode_double_quoted_attribute(&s)), 1);
                     out.push_str(&strip_attr(&t, " data-r=\""));
+                } else if let Some(alt) = tag.split(" alt=\"").nth(1).and_then(|a| a.split('"').next()) {
+                    // A picture the book doesn't have leaves its words.
+                    out.push_str(&alt.replace('<', "&lt;").replace('>', "&gt;"));
                 }
             } else {
                 out.push_str(&strip_attr(tag, " recindex=\""));
