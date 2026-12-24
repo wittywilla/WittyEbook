@@ -748,7 +748,7 @@ pub fn register(module: witty::Module, app: &Arc<App>) -> witty::Module {
     let mut m = module;
     for name in SOURCES {
         let app = app.clone();
-        m = m.source(&format!("{MODULE}.{name}"), move |cx: Cx, r: SourceRequest| {
+        m = m.source(name, move |cx: Cx, r: SourceRequest| {
             let app = app.clone();
             async move {
                 let Some(who) = viewer(&cx) else { return Ok(SourceAnswer::default()) };
