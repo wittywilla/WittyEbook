@@ -27,6 +27,7 @@ mod define;
 mod files;
 mod host;
 mod model;
+mod noted;
 mod notes;
 mod prefs;
 mod reader;
@@ -50,6 +51,7 @@ use serde_json::Value;
 use std::sync::Arc;
 use witty::{
     Cx, Module, Problem, events,
+    host::ListItemsParams,
     module::{BackupPrepared, Describe, Described, Event, Identified, Identify, Uninstall},
 };
 
@@ -62,12 +64,45 @@ async fn forget(app: Arc<App>, event: Event) -> Result<(), Problem> {
 async fn item_changed(app: Arc<App>, cx: Cx, event: Event) -> Result<(), Problem> {
     app.shelves.clear();
     match scan::on_item(&app.books, &routes::host(&cx), &event.data).await {
-        Ok(scan::Cover::Refused) => tracing::debug!(cat = "library", "the server doesn't let the module set a book's picture yet"),
         Ok(_) => {}
-        // A book that can't be read has no cover; the reader says why when someone opens it.
+        // A book that went in the meantime has no cover to give.
         Err(f) if f.status < 500 => tracing::debug!(cat = "library", code = f.code, "no cover for a book"),
         Err(f) => return Err(f.into()),
     }
+    Ok(())
+}
+
+/// One walk of a library at a time.
+static WALK: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(1);
+
+/// A scan finished: each book of that library with no cover is offered one, so that none waits for its file to change.
+/// The work goes on after the event is answered; what a stop leaves over is done after the next scan.
+async fn scanned(app: Arc<App>, cx: Cx, event: Event) -> Result<(), Problem> {
+    let Some(library) = event.data.get("library").and_then(Value::as_str).map(str::to_owned) else { return Ok(()) };
+    let (client, host) = (cx.host_as_module().clone(), routes::host(&cx));
+    tokio::spawn(async move {
+        let Ok(_one) = WALK.acquire().await else { return };
+        let mut ask = ListItemsParams { library: Some(library), limit: Some(200), ..Default::default() };
+        loop {
+            let Ok(page) = client.list_items(&ask).await else { return };
+            for item in page.items {
+                if item.pictures.as_ref().is_some_and(|p| p.poster.is_some()) {
+                    continue;
+                }
+                match scan::cover(&app.books, &host, &item.id).await {
+                    // A server that refuses one refuses them all.
+                    Ok(scan::Cover::Refused) => return,
+                    Ok(scan::Cover::Set) => app.shelves.clear(),
+                    Ok(_) => {}
+                    Err(f) => tracing::debug!(cat = "library", code = f.code, "no cover for a book"),
+                }
+            }
+            match page.next {
+                Some(next) if ask.cursor.as_ref() != Some(&next) => ask.cursor = Some(next),
+                _ => return,
+            }
+        }
+    });
     Ok(())
 }
 
@@ -135,7 +170,7 @@ async fn main() -> std::process::ExitCode {
     app.books.use_worker(std::env::current_exe().unwrap_or_default());
     let app = Arc::new(app);
     // Each handler holds the app, and hands a copy to every call.
-    let [a, b, c, d, e, f, g] = std::array::from_fn::<Arc<App>, 7, _>(|_| app.clone());
+    let [a, b, c, d, e, f, g, h] = std::array::from_fn::<Arc<App>, 8, _>(|_| app.clone());
     share(sources::register(Module::new(), &app), &app)
         .routes(routes::router(app.clone()))
         .identify(|_, r: Identify| async move { Ok::<Identified, Problem>(scan::identify(&r)) })
@@ -155,6 +190,7 @@ async fn main() -> std::process::ExitCode {
                 async { Ok(()) }
             }
         })
+        .event(events::LIBRARY_SCAN_FINISHED, move |cx, ev| scanned(h.clone(), cx, ev))
         .event(events::LIBRARY_ITEM_CHANGED, move |cx, ev| item_changed(c.clone(), cx, ev))
         .backup(move |_| {
             let app = d.clone();

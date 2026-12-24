@@ -64,7 +64,9 @@ impl App {
     /// An app over the module's data folder.
     pub fn new(state: State) -> Self {
         let cache = state.cache_dir();
-        Self { state, books: Books::new(cache), words: Cache::default(), shelves: Shelves::default(), prints: Prints::default() }
+        let mut books = Books::new(cache);
+        books.noted = crate::noted::Noted::new(witty::data());
+        Self { state, books, words: Cache::default(), shelves: Shelves::default(), prints: Prints::default() }
     }
 }
 

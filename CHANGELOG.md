@@ -7,6 +7,8 @@ What changed in WittyEbook, newest first. What changed before it had a repositor
 
 ### What's new
 
+- **Covers come after a later scan too:** each book left without one is offered one when a scan of its library finishes.
+- **A cover that can't be made is said in the server's log**, once for each file, with the reason.
 - **With no books library the shelf says so**, and an administrator has a button to add one.
 - **Rewritten in Rust for WittyMediaServer 0.10 (module API 7).** A module process of its own (`wittyebook`, started when a book is opened or scanned, stopped after two idle minutes) reads EPUB and every format converted to it: MOBI, AZW, AZW3, PDB, FB2, DOCX, ODT, DOC, RTF, Markdown, HTML and plain text. It makes the chapters, the contents, the search and the cover, keeps each person's notes, highlights and handwriting and their reader settings, and looks up words.
 - **The reader is a view** (`views.read`). A chapter is fetched as safe HTML and shown in a shadow root of the view's page; pages, selections, links, footnotes, notes, handwriting and read aloud work as in 0.9. Read aloud is left out where the device has no voice.
