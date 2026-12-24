@@ -7,6 +7,7 @@ What changed in WittyEbook, newest first. What changed before it had a repositor
 
 ### What's new
 
+- **Settings read as plain words:** every choice has a name, and explanations are full sentences.
 - **Covers come after a later scan too:** each book left without one is offered one when a scan of its library finishes.
 - **A cover that can't be made is said in the server's log**, once for each file, with the reason.
 - **With no books library the shelf says so**, and an administrator has a button to add one.

@@ -90,7 +90,7 @@ test('witty.json names every format and ending, the scan, the dictionary host an
   const reader = readFileSync(join(root, 'web/read/EpubReader.tsx'), 'utf8')
   for (const k of rows) assert.ok(reader.includes(k), `${k} is read by the reader`)
   assert.deepEqual(settings.properties.textSize, { ...settings.properties.textSize, type: 'integer', minimum: 60, maximum: 250, default: 100 })
-  assert.deepEqual(settings.properties.readAloudSpeed.enum, ['0.75', '1', '1.25', '1.5', '2'])
+  assert.deepEqual(settings.properties.readAloudSpeed.oneOf.map((c) => c.const), ['0.75', '1', '1.25', '1.5', '2'])
   assert.equal(settings.properties.dictionary['x-witty-scope'], undefined, 'the dictionary is the administrator\'s')
   for (const v of Object.values(settings.properties)) assert.equal(v['x-witty-page'], 'books')
 })
@@ -125,4 +125,12 @@ test('the 0.9 files are gone', () => {
 test('screens.json passes `witty screens check --strict`', { skip: !process.env.WITTY_SCREENS && 'set WITTY_SCREENS to a witty program that has `screens`' }, () => {
   const out = execFileSync(process.env.WITTY_SCREENS, ['screens', 'check', '--strict', '-C', root, 'screens.json'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })
   assert.ok(out.length >= 0)
+})
+
+test('every setting reads as plain words and every choice has a name', () => {
+  for (const [key, p] of Object.entries(json('settings.json').properties)) {
+    assert.equal(p.enum, undefined, `${key}: choices are oneOf, each with a title`)
+    for (const c of p.oneOf ?? []) assert.ok(c.title?.trim(), `${key}: ${c.const} has a title`)
+    assert.doesNotMatch(p.description ?? '', /choices:|\(Group|Key[A-Z]/, key)
+  }
 })
