@@ -398,7 +398,7 @@
           "id": "book",
           "component": "Shelf",
           "props": {
-            "title": "",
+            "title": "This book",
             "cardStyle": "book",
             "cardSize": "l",
             "detail": true,
