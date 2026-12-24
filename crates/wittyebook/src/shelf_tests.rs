@@ -217,6 +217,17 @@ fn what_the_reader_kept_and_what_the_host_saw() {
 }
 
 #[test]
+fn a_place_is_an_object_that_fits() {
+    let of = |v: serde_json::Value| crate::routes::place_of(v.to_string().as_bytes());
+    assert_eq!(of(json!({"position": 1.5, "total": 4, "done": false})).map(|p| p.position), Some(1.5));
+    for bad in
+        [json!([]), json!([3, 4]), json!({"position": 5, "total": 4}), json!({"position": -1}), json!({"position": "x"}), json!(null)]
+    {
+        assert!(of(bad.clone()).is_none(), "{bad}");
+    }
+}
+
+#[test]
 fn orders_put_what_is_missing_last() {
     let books: Vec<shelf::Book> = three().items.iter().map(crate::sources::book_of).collect();
     let mut seen = shelf::seen(&books, &HashMap::new());

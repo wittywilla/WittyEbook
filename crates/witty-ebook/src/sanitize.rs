@@ -201,7 +201,7 @@ struct Answers {
 /// The longest stretch of text left whole: past it a break (an empty comment, which the cleaner drops) is put in. The
 /// serialiser looks ahead to the next `<` or `>` for every `&` or non-breaking space it escapes, so one long text
 /// without them takes time as the square of its length.
-const TEXT_CHUNK: usize = 4096;
+const TEXT_CHUNK: usize = 512;
 
 /// The longest value kept for an attribute that is not looked up (the serialiser has the same cost on values).
 const MAX_ATTR_VALUE: usize = 4096;
@@ -497,7 +497,8 @@ fn strip_attr(tag: &str, prefix: &str) -> String {
 
 /// The markup with every `&` that does not begin a whole character reference (a name or number of at most 32 characters, then
 /// `;`) written as `&amp;`. The tokenizer then never has to look ahead through a long run of half-written references, so
-/// time stays linear in the input; a reference without its `;` shows as the text it is.
+/// time stays linear in the input; a reference without its `;` shows as the text it is. `&nbsp;`, the one books are full of,
+/// becomes the space it stands for, which saves the tokenizer looking up its name each time.
 fn tame_ampersands(s: &str) -> Cow<'_, str> {
     let b = s.as_bytes();
     let whole = |at: usize| {
@@ -505,7 +506,8 @@ fn tame_ampersands(s: &str) -> Cow<'_, str> {
         let n = rest.iter().take_while(|c| c.is_ascii_alphanumeric() || **c == b'#').count();
         n > 0 && rest.get(n) == Some(&b';')
     };
-    if !(0..b.len()).any(|i| b[i] == b'&' && !whole(i)) {
+    let space = |at: usize| b[at..].starts_with(b"&nbsp;");
+    if !(0..b.len()).any(|i| b[i] == b'&' && (!whole(i) || space(i))) {
         return Cow::Borrowed(s);
     }
     let mut out = String::with_capacity(s.len() + 16);
@@ -515,6 +517,10 @@ fn tame_ampersands(s: &str) -> Cow<'_, str> {
             out.push_str(&s[from..i]);
             out.push_str("&amp;");
             from = i + 1;
+        } else if b[i] == b'&' && space(i) {
+            out.push_str(&s[from..i]);
+            out.push('\u{a0}');
+            from = i + 6;
         }
     }
     out.push_str(&s[from..]);
