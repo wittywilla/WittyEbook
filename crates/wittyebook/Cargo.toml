@@ -22,7 +22,7 @@ tracing = "0.1"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "bmp", "webp"] }
 resvg = { version = "0.51", default-features = false }
 ureq = { version = "3", default-features = false, features = ["rustls"] }
-witty = { git = "https://github.com/wittywilla/WittyMediaSDK", rev = "f14e345a3d54dfbf5cea843a9f75619f3513b031" }
+witty = { git = "https://github.com/wittywilla/WittyMediaSDK", rev = "74e43e2ea7b41a06b059a3dd7ffc35225067928d" }
 witty-ink = { git = "https://github.com/wittywilla/WittyInk", rev = "7624e93f3eefa9ee50d17b6d318bc3f92c3472bb" }
 witty-ebook = { path = "../witty-ebook", features = ["store"] }
 
