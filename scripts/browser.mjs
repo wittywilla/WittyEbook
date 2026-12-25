@@ -151,6 +151,9 @@ try {
   await until('the first chapter shows in the page', async () => (await chapterIs(view, /The First Light/)) && (await run("!!document.querySelector('.wk-box').shadowRoot.querySelector('style')", view)))
   assert.equal(await run('origin', view), 'null', 'a view has no origin')
   assert.equal(await run("fetch('/api/reader/5/info').then(() => 'let in', () => 'refused')", view), 'refused', 'a view reaches nothing but the reader routes: this one is a different origin')
+  // The browser says so on the console, up to a moment later: that one is meant.
+  await until('the refusal is on the console', async () => bad.some((b) => b.includes('ERR_FAILED') && b.includes('/api/reader/5/info')))
+  bad.splice(0, bad.length, ...bad.filter((b) => !b.includes('/api/reader/5/info')))
   bad.length = 0 // refused on purpose
   assert.equal(await run("document.querySelectorAll('style, script:not([src])').length", view), 0, 'no inline script or style is in the page')
   assert.equal(await run("document.querySelector('.wk-box').shadowRoot.querySelectorAll('script, iframe, [onclick]').length", view), 0, 'nothing live is in a chapter')
