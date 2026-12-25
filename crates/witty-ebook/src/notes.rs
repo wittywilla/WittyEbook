@@ -44,7 +44,7 @@ pub fn check(mut note: Note) -> Result<Note, Refused> {
         return Err(Refused::Bad("kind must be bookmark, highlight or ink"));
     }
     if !colour_ok(&note.color) {
-        return Err(Refused::Bad("unknown colour"));
+        return Err(Refused::Bad("unknown color"));
     }
     if note.kind == "bookmark" || (note.kind == "highlight" && note.data.is_empty()) {
         note.data.clear();

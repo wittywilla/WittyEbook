@@ -809,7 +809,7 @@
           "component": "Text",
           "props": {
             "role": "body",
-            "text": "WittyEbook reads the books in your libraries: EPUB, MOBI, AZW, AZW3, PDB, FictionBook, DOCX, DOC, OpenDocument, RTF, Markdown, web pages and plain text. After you add books to a library's folders, scan it here to see them, with their titles, authors and covers. Page colours, fonts, spacing and the dictionary are in the reader's settings."
+            "text": "WittyEbook reads the books in your libraries: EPUB, MOBI, AZW, AZW3, PDB, FictionBook, DOCX, DOC, OpenDocument, RTF, Markdown, web pages and plain text. After you add books to a library's folders, scan it here to see them, with their titles, authors and covers. Page colors, fonts, spacing and the dictionary are in the reader's settings."
           }
         },
         {

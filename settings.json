@@ -32,8 +32,8 @@
     "pageColour": {
       "x-witty-scope": "person",
       "type": "string",
-      "title": "Page colour",
-      "description": "The colour of the page and its text.",
+      "title": "Page color",
+      "description": "The color of the page and its text.",
       "default": "light",
       "x-witty-group": "Text and display",
       "x-witty-page": "books",

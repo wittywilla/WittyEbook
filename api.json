@@ -148,7 +148,7 @@
       "get": {
         "operationId": "readerChapter",
         "summary": "A chapter's HTML, made safe.",
-        "description": "The body of the chapter only: no script, frame, form or handler, its styles in one style element (the page's colours and fonts are the reader's), its pictures and fonts inline as data, and its links to other chapters as paths in the book (as `info` has them, with the `#` part). At most 8 MB.",
+        "description": "The body of the chapter only: no script, frame, form or handler, its styles in one style element (the page's colors and fonts are the reader's), its pictures and fonts inline as data, and its links to other chapters as paths in the book (as `info` has them, with the `#` part). At most 8 MB.",
         "x-witty-auth": "host",
         "parameters": [
           {
@@ -395,7 +395,7 @@
             }
           },
           "400": {
-            "description": "The note can't be read: its kind, colour or ink is wrong.",
+            "description": "The note can't be read: its kind, color or ink is wrong.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -450,7 +450,7 @@
     "/reader/{item}/annotations/{id}": {
       "put": {
         "operationId": "updateAnnotation",
-        "summary": "Changes a note's colour and words.",
+        "summary": "Changes a note's color and words.",
         "description": "Nothing else of a note changes.",
         "x-witty-auth": "user",
         "parameters": [
@@ -476,7 +476,7 @@
         ],
         "requestBody": {
           "required": true,
-          "description": "The new colour and words.",
+          "description": "The new color and words.",
           "content": {
             "application/json": {
               "schema": {
@@ -497,7 +497,7 @@
             }
           },
           "400": {
-            "description": "The colour is wrong.",
+            "description": "The color is wrong.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -612,7 +612,7 @@
       "get": {
         "operationId": "getReaderSettings",
         "summary": "The person's reader settings.",
-        "description": "The rows of the Books settings page as the server has them, with what the reader keeps besides (its pen, colour names, and the choices made for one book, by the book's key).",
+        "description": "The rows of the Books settings page as the server has them, with what the reader keeps besides (its pen, color names, and the choices made for one book, by the book's key).",
         "x-witty-auth": "user",
         "responses": {
           "200": {
