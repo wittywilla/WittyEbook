@@ -39,6 +39,7 @@ async function open() {
       witty = await connect()
       listen(witty as never)
       document.documentElement.dataset.mode = witty.hello.theme?.mode ?? 'dark'
+      document.documentElement.classList.toggle('tv-mode', witty.hello.device === 'tv')
       witty.on('theme.changed', (t: { mode?: string }) => { if (t?.mode) document.documentElement.dataset.mode = t.mode })
     }
     format = String(witty.params?.format ?? '')
