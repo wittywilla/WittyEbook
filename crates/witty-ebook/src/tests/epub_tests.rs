@@ -350,8 +350,9 @@ fn an_epub_says_its_series_description_year_and_cover() {
         // Over the limit it is left out rather than cut.
         assert!(book.cover(10).is_none());
     }
-    // A book with no cover has none.
-    assert!(Book::open_bytes(sample_epub(), Format::Epub).unwrap().cover(2 << 20).is_none());
+    // A book with no cover, and no picture on a first page of its own, has none.
+    let plain = minimal_epub(b"<html><body><p>Words.</p></body></html>", true);
+    assert!(Book::open_bytes(plain, Format::Epub).unwrap().cover(2 << 20).is_none());
 }
 
 #[test]
@@ -360,4 +361,35 @@ fn years_are_read_only_from_four_digits() {
     assert_eq!(year("2001"), Some(2001));
     assert_eq!(year(" 1999-12-31 "), Some(1999));
     assert_eq!((year(""), year("99"), year("12345"), year("abcd"), year("0999")), (None, None, None, None, None));
+}
+
+#[test]
+fn a_cover_only_the_first_page_holds_is_found() {
+    let container = br#"<?xml version="1.0"?><container><rootfiles><rootfile full-path="p.opf"/></rootfiles></container>"#;
+    let opf = br#"<package version="2.0"><metadata/><manifest><item id="a" href="t/first.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="a"/></spine></package>"#;
+    let book = |page: &str| {
+        let bytes = zip_of(
+            &[("META-INF/container.xml", container), ("p.opf", opf), ("t/first.xhtml", page.as_bytes()), ("art/front.png", &png())],
+            true,
+        );
+        Book::open_bytes(bytes, Format::Epub).unwrap().cover(2 << 20).map(|c| c.mime)
+    };
+    let picture = r#"<html><body><div><img src="../art/front.png"/></div></body></html>"#;
+    assert_eq!(book(picture), Some("image/png"));
+    let drawing = r#"<html><body><svg><image xlink:href="../art/front.png"/></svg></body></html>"#;
+    assert_eq!(book(drawing), Some("image/png"));
+    // A page of words with a picture in it is no cover.
+    let words = format!(r#"<html><body><img src="../art/front.png"/><p>{}</p></body></html>"#, "word ".repeat(60));
+    assert_eq!(book(&words), None);
+}
+
+#[test]
+fn a_title_page_drawn_as_a_picture_shows_it_whatever_its_case() {
+    let container = br#"<?xml version="1.0"?><container><rootfiles><rootfile full-path="p.opf"/></rootfiles></container>"#;
+    let opf = br#"<package version="2.0"><metadata/><manifest><item id="a" href="t/a.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="a"/></spine></package>"#;
+    let page = br#"<html><body><svg viewBox="0 0 6 9"><image width="6" height="9" xlink:href="../Art/front.PNG"/></svg><img src="none.png" alt="Gone"/></body></html>"#;
+    let bytes = zip_of(&[("META-INF/container.xml", container), ("p.opf", opf), ("t/a.xhtml", page), ("art/front.png", &png())], true);
+    let html = Book::open_bytes(bytes, Format::Epub).unwrap().chapter("t/a.xhtml").unwrap();
+    assert!(html.contains(r#"<img src="wkres:art/front.png""#), "{html}");
+    assert!(html.contains("Gone") && !html.contains("none.png"), "{html}");
 }

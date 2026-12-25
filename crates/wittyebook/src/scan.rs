@@ -61,20 +61,45 @@ pub enum Cover {
 /// Takes the cover of a book the module reads and makes it the item's poster.
 pub async fn cover<H: Hosting>(books: &Books, host: &H, id: &str) -> Result<Cover, Fail> {
     let it = host.item(id).await?;
-    if it.kind != BOOK_KIND || book_file(&it).is_none() {
-        return Ok(Cover::NotMine);
-    }
+    let Some((file, _)) = book_file(&it).filter(|_| it.kind == BOOK_KIND) else { return Ok(Cover::NotMine) };
     if it.has_poster {
         return Ok(Cover::HasPoster);
     }
-    let book = books.get(host, &it).await?;
+    let (name, size) = (file.name.clone(), file.size);
+    if books.noted.hopeless(&it.id, size) {
+        return Ok(Cover::None);
+    }
+    let say = |reason: &str, hopeless: bool| books.noted.warn(&it.id, &name, size, reason, hopeless);
+    let book = match books.get(host, &it).await {
+        Ok(b) => b,
+        Err(f) if f.status < 500 => {
+            // Only a book that is wrong in itself stays wrong; a busy or missing one is tried again.
+            say(&f.message, f.status == 422);
+            return Ok(Cover::None);
+        }
+        Err(f) => return Err(f),
+    };
     // Any size the book holds is read; one the server doesn't take as it is is drawn again to fit.
-    let fitted = books.work(move || book.cover(witty_ebook::limits::MAX_RESOURCE).and_then(|c| crate::cover::fit(c.mime, c.data))).await?;
-    let Some((mime, data)) = fitted else { return Ok(Cover::None) };
+    let fitted = books
+        .work(move || {
+            let cover = book.cover(witty_ebook::limits::MAX_RESOURCE).ok_or("the book carries no cover picture that can be read")?;
+            crate::cover::fit(cover.mime, cover.data).ok_or("its cover picture can't be drawn, or made small enough")
+        })
+        .await?;
+    let (mime, data) = match fitted {
+        Ok(f) => f,
+        Err(reason) => {
+            say(reason, true);
+            return Ok(Cover::None);
+        }
+    };
     Ok(match host.put_poster(id, mime, data).await? {
         Put::Done => Cover::Set,
         Put::Kept => Cover::Kept,
-        Put::Refused => Cover::Refused,
+        Put::Refused => {
+            say("the server refused the picture", false);
+            Cover::Refused
+        }
     })
 }
 

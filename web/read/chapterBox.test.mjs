@@ -5,7 +5,7 @@
 // real shadow root is checked in a browser (scripts/browser.mjs).
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { resolveResources, selectedRange } from './chapterBox.ts'
+import { resolveResources, selectedRange, schemeCss } from './chapterBox.ts'
 
 const range = (text, collapsed = false) => ({ collapsed, toString: () => text, setStart() {}, setEnd() {} })
 const inside = { contains: () => true }
@@ -54,4 +54,10 @@ test('a chapter\'s pictures and fonts are named by the address the host gives', 
   // Nothing to resolve is nothing asked; an address that can't be had leaves the place empty.
   assert.equal(await resolveResources('<p>words</p>', () => { throw new Error('no') }), '<p>words</p>')
   assert.equal(await resolveResources('<img src="wkres:a.png">', () => Promise.reject(new Error('no'))), '<img src="">')
+})
+
+test('a book\'s colour scheme rules follow the page', () => {
+  const css = '@media (prefers-color-scheme: dark){img{filter:invert(1)}}'
+  assert.equal(schemeCss(css, false), '@media (max-width:0px){img{filter:invert(1)}}')
+  assert.equal(schemeCss(css, true), '@media (min-width:0px){img{filter:invert(1)}}')
 })

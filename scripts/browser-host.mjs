@@ -13,8 +13,8 @@ const para = (n, tag = 'p') => `<${tag}>${PARA.repeat(n)}</${tag}>`
 /** The made-up book: four chapters; the second has a footnote and a link to the third. */
 export const SPINE = ['OEBPS/one.xhtml', 'OEBPS/two.xhtml', 'OEBPS/three.xhtml', 'OEBPS/four%20b.xhtml']
 export const CHAPTERS = {
-  [SPINE[0]]: `<h1 id="start">The First Light</h1><p><img src="wkres:OEBPS/pic.png" alt="A dot" width="8" height="8"></p>${para(40)}${para(40)}${para(30)}`,
-  [SPINE[1]]: `<h1>The Keeper</h1>${para(40)}<p id="back">Note<a href="#n1" epub:type="noteref" id="r1">1</a> and <a href="OEBPS/three.xhtml#late">on to the third</a>, or <a href="https://example.test/page">the web</a>.</p>${para(40)}<aside id="n1" epub:type="footnote"><p>A note: the keeper's log.</p></aside>`,
+  [SPINE[0]]: `<style>@media (prefers-color-scheme: dark){h1{visibility:hidden}}</style><h1 id="start">The First Light</h1><p><img src="wkres:OEBPS/pic.png" alt="A dot" width="8" height="8"></p>${para(40)}${para(40)}${para(30)}`,
+  [SPINE[1]]: `<h1>The Keeper</h1>${para(40)}<p id="back">Note<a href="#n1" epub:type="noteref" id="r1">1</a> and <a href="OEBPS/three.xhtml#late">on to the third</a>, or <a href="https://example.test/page">the web</a>.</p>${para(40)}<p><a href="#back" id="further">back to the note</a></p><aside id="n1" epub:type="footnote"><p>A note: the keeper's log.</p></aside>`,
   [SPINE[2]]: `<h1>Ships</h1>${para(30)}<p id="late">Late in the night ${PARA.repeat(5)}</p>${para(30)}`,
   [SPINE[3]]: `<h1>The Last Page</h1>${para(30)}`,
 }
@@ -41,12 +41,18 @@ const HOST_JS = `
 const frame = document.getElementById('v')
 const q = new URLSearchParams(location.search)
 window.__log = []
+// The app's two looks, as its views are told them.
+const LOOKS = {
+  dark: { surface: '#0f1115', surfaceRaised: '#171a21', text: '#e8eaf0', textMuted: '#a9afbd', accent: '#7c5cff', onAccent: '#ffffff', border: '#2a2f3a', field: '#1f232c', danger: '#ff5c6c', focus: '#7c5cff', radius: 8, font: 'system-ui, sans-serif' },
+  light: { surface: '#ffffff', surfaceRaised: '#f3f4f7', text: '#15171c', textMuted: '#4b5160', accent: '#5a3de0', onAccent: '#ffffff', border: '#d5d8e0', field: '#eceef3', danger: '#b00020', focus: '#5a3de0', radius: 8, font: 'system-ui, sans-serif' },
+}
 const params = { item: '5', format: q.get('format') || 'epub', key: 'k', book: { title: 'The Lamp Book', author: 'A. Maker' }, start: Number(q.get('start') || 0) }
 const rpc = async (path, init) => { const r = await fetch(path, init); const j = await r.json().catch(() => ({})); if (!r.ok) throw { code: -32000, message: j.error || 'failed', data: { code: 'failed', status: r.status } }; return j }
 const answers = {
-  hello: () => ({ api: '7', module: 'wittyebook', view: 'read', params, person: { id: 1, name: 'Alex', admin: true }, device: 'web', platform: 'web', theme: { mode: 'dark', tokens: {} }, locale: 'en' }),
+  hello: () => ({ api: '7', module: 'wittyebook', view: 'read', params, person: { id: 1, name: 'Alex', admin: true }, device: 'web', platform: 'web', theme: { mode: q.get('look') || 'dark', tokens: LOOKS[q.get('look') || 'dark'] }, locale: q.get('locale') || 'en' }),
   'reader.info': () => rpc('/api/reader/5/info'),
-  'reader.chapter': (p) => ({ url: location.origin + '/api/reader/5/chapter?path=' + encodeURIComponent(p.path) }),
+  // As a host signs them: every address has a path of its own.
+  'reader.chapter': (p) => ({ url: location.origin + '/api/reader/5/signed/' + btoa(unescape(encodeURIComponent(p.path))) }),
   'reader.search': (p) => rpc('/api/reader/5/search?q=' + encodeURIComponent(p.q)),
   'reader.progress': (p) => { window.__log.push(['progress', p.position, p.total]); return {} },
   'reader.report': (p) => { window.__log.push(['report', p.level, p.message]); return {} },
@@ -89,8 +95,8 @@ export function fixtures(module) {
       return send(200, TYPES[extname(file)] || 'application/octet-stream', readFileSync(file), { 'content-security-policy': csp, 'access-control-allow-origin': '*' })
     }
     if (url.pathname === '/api/reader/5/info') return json(INFO)
-    if (url.pathname === '/api/reader/5/chapter') {
-      const at = url.searchParams.get('path')
+    if (url.pathname.startsWith('/api/reader/5/signed/')) {
+      const at = Buffer.from(url.pathname.slice('/api/reader/5/signed/'.length), 'base64').toString()
       if (at === 'OEBPS/pic.png') return send(200, 'image/png', PIC, { 'access-control-allow-origin': '*' })
       const html = CHAPTERS[at]
       return html ? send(200, 'text/html', html, { 'access-control-allow-origin': '*' }) : json({ error: 'no' }, 404)
@@ -106,6 +112,8 @@ export function fixtures(module) {
       req.on('data', (c) => (body += c))
       req.on('end', () => {
         const { operation, path = {}, body: b } = JSON.parse(body)
+        if (operation === 'getPlace') return json({})
+        if (operation === 'putPlace') return json({})
         if (operation === 'getReaderSettings') return json({ values: settings, define: false })
         if (operation === 'putReaderSettings') { settings = b.values; return json({}) }
         if (operation === 'listAnnotations') return json({ annotations: notes })

@@ -44,7 +44,7 @@ export function mountBox(el: HTMLElement): Box {
  * is about to be shown (script and frames, event handlers, `javascript:` addresses, and addresses of
  * anywhere but the chapter's own pictures).
  */
-export function scrub(tree: ParentNode, trusted = '') {
+export function scrub(tree: ParentNode, trusted: ReadonlySet<string> = new Set()) {
   tree.querySelectorAll(NEVER).forEach((n) => n.remove())
   for (const el of Array.from(tree.querySelectorAll('*'))) {
     for (const a of Array.from(el.attributes)) {
@@ -52,18 +52,52 @@ export function scrub(tree: ParentNode, trusted = '') {
       const value = a.value.trim().toLowerCase()
       if (name.startsWith('on')) el.removeAttribute(a.name)
       else if ((name === 'href' || name === 'src' || name === 'xlink:href' || name === 'action' || name === 'formaction') && /^(javascript|vbscript):/.test(value.replace(/[\u0000- ]/g, ''))) el.removeAttribute(a.name)
-      else if (name === 'src' && /^(https?:)?\/\//.test(value) && !(trusted && a.value.trim().startsWith(trusted))) el.removeAttribute(a.name)
+      else if (name === 'src' && /^(https?:)?\/\//.test(value) && !trusted.has(a.value.trim())) el.removeAttribute(a.name)
     }
   }
 }
 
+/** A picture that can't be shown gives way to its words, quietly, where the browser would draw a broken box. */
+function words(img: Element) {
+  const said = img.getAttribute('alt')?.trim()
+  if (!said) return img.remove()
+  const span = document.createElement('span')
+  span.className = 'wk-nopic'
+  span.textContent = said
+  img.replaceWith(span)
+}
+
+/**
+ * A book's own `prefers-color-scheme` rules follow the colour of the page, not the look of the app: a chapter is in
+ * the view's document, so the browser would answer them with the app's.
+ */
+export function schemeCss(css: string, dark: boolean): string {
+  return css.replace(/\(\s*prefers-color-scheme\s*:\s*(dark|light)\s*\)/gi, (_, k: string) => ((k.toLowerCase() === 'dark') === dark ? '(min-width:0px)' : '(max-width:0px)'))
+}
+
+const written = new WeakMap<Element, string>()
+
+/** Makes the chapter's own style sheets follow a dark or a light page. */
+export function followScheme(box: Pick<Box, 'sheet'>, dark: boolean) {
+  for (const style of Array.from(box.sheet.querySelectorAll('style'))) {
+    const own = written.get(style) ?? style.textContent ?? ''
+    written.set(style, own)
+    const now = schemeCss(own, dark)
+    if (now !== style.textContent) style.textContent = now
+  }
+}
+
 /** Puts a chapter in the box: its styles aside, the rest as the content. */
-export function loadChapter(box: Box, html: string, trusted = '') {
+export function loadChapter(box: Box, html: string, trusted: ReadonlySet<string> = new Set()) {
   const t = document.createElement('template')
   t.innerHTML = html
   scrub(t.content, trusted)
   const styles = Array.from(t.content.querySelectorAll('style'))
   box.sheet.replaceChildren(...styles)
+  for (const img of Array.from(t.content.querySelectorAll('img'))) {
+    if (!img.getAttribute('src')) words(img)
+    else img.addEventListener('error', () => words(img), { once: true })
+  }
   box.body.replaceChildren(t.content)
 }
 
@@ -151,7 +185,7 @@ export function offsetAtPoint(box: Pick<Box, 'root' | 'body'>, idx: TextIdx, x: 
  * styles) made the address the host gives for that path: `urlOf` is `witty.reader.chapter(path)`'s, kept by the kit. A
  * resource that has no address is left empty, so the browser skips it and the text is still there.
  */
-export async function resolveResources(html: string, urlOf: (path: string) => string | Promise<string>): Promise<string> {
+export async function resolveResources(html: string, urlOf: (path: string) => string | Promise<string>, given?: Set<string>): Promise<string> {
   const re = /wkres:([A-Za-z0-9._~/%-]+)/g
   const found = new Set<string>()
   for (const m of html.matchAll(re)) found.add(m[1])
@@ -161,7 +195,10 @@ export async function resolveResources(html: string, urlOf: (path: string) => st
     [...found].map(async (f) => {
       let path = f
       try { path = decodeURIComponent(f) } catch { /* as it is */ }
-      urls.set(f, await Promise.resolve(urlOf(path)).catch(() => ''))
+      const url = await Promise.resolve(urlOf(path)).catch(() => '')
+      // Each address the host gave is one of the book's own: the only outside `src` a chapter keeps.
+      if (url) given?.add(url)
+      urls.set(f, url)
     }),
   )
   return html.replace(re, (_, f: string) => urls.get(f) ?? '')

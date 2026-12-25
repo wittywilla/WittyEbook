@@ -93,7 +93,7 @@ fn ask(word: &str) -> Result<Vec<Entry>, Fail> {
     let agent: ureq::Agent =
         ureq::Agent::config_builder().timeout_global(Some(Duration::from_secs(10))).http_status_as_error(false).build().into();
     let mut res = agent.get(format!("{DICTIONARY}{}", encode(word))).call().map_err(|e| {
-        tracing::warn!(cat = "library", err = %e, "could not reach the dictionary");
+        tracing::warn!(cat = "library", "the dictionary on the internet can't be reached: {e}");
         down()
     })?;
     match res.status().as_u16() {

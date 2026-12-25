@@ -39,6 +39,8 @@ struct Kept {
 
 /// The books that are open.
 pub struct Books {
+    /// What has been said of books with no cover.
+    pub noted: crate::noted::Noted,
     /// Where a converted book's chapters and pictures are kept, off memory, while it is open (none: they stay in memory).
     cache: Option<std::path::PathBuf>,
     opened: std::sync::atomic::AtomicU64,
@@ -90,6 +92,7 @@ impl Books {
             let _ = std::fs::remove_dir_all(c);
         }
         Self {
+            noted: Default::default(),
             cache,
             opened: std::sync::atomic::AtomicU64::new(0),
             kept: Mutex::new(Vec::new()),

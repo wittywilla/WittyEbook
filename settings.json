@@ -6,47 +6,86 @@
       "x-witty-scope": "person",
       "type": "string",
       "title": "Layout",
-      "description": "Auto picks a page layout that fits the screen: two pages in a wide window, one in a narrow one. Scroll runs the book as one long page.",
-      "enum": [
-        "auto",
-        "single",
-        "book",
-        "scroll"
-      ],
+      "description": "How a book is laid out. Fit the screen shows two pages in a wide window and one in a narrow one. Two pages still shows one on a small screen such as a phone.",
       "default": "auto",
       "x-witty-group": "Text and display",
-      "x-witty-page": "books"
+      "x-witty-page": "books",
+      "oneOf": [
+        {
+          "const": "auto",
+          "title": "Fit the screen"
+        },
+        {
+          "const": "single",
+          "title": "One page"
+        },
+        {
+          "const": "book",
+          "title": "Two pages, like a book"
+        },
+        {
+          "const": "scroll",
+          "title": "One long page to scroll"
+        }
+      ]
     },
     "pageColour": {
       "x-witty-scope": "person",
       "type": "string",
       "title": "Page colour",
       "description": "The colour of the page and its text.",
-      "enum": [
-        "light",
-        "sepia",
-        "dark",
-        "black"
-      ],
       "default": "light",
       "x-witty-group": "Text and display",
-      "x-witty-page": "books"
+      "x-witty-page": "books",
+      "oneOf": [
+        {
+          "const": "light",
+          "title": "Light"
+        },
+        {
+          "const": "sepia",
+          "title": "Sepia"
+        },
+        {
+          "const": "dark",
+          "title": "Dark"
+        },
+        {
+          "const": "black",
+          "title": "Black"
+        }
+      ]
     },
     "font": {
       "x-witty-scope": "person",
       "type": "string",
       "title": "Font",
       "description": "The publisher's own font, or one of these for every book.",
-      "enum": [
-        "publisher",
-        "serif",
-        "sans",
-        "readable",
-        "mono"
-      ],
       "default": "publisher",
       "x-witty-group": "Text and display",
-      "x-witty-page": "books"
+      "x-witty-page": "books",
+      "oneOf": [
+        {
+          "const": "publisher",
+          "title": "The publisher's font"
+        },
+        {
+          "const": "serif",
+          "title": "Serif"
+        },
+        {
+          "const": "sans",
+          "title": "Sans-serif"
+        },
+        {
+          "const": "readable",
+          "title": "Extra readable"
+        },
+        {
+          "const": "mono",
+          "title": "Typewriter (monospace)"
+        }
+      ]
     },
     "textSize": {
       "x-witty-scope": "person",
@@ -117,16 +156,31 @@
       "type": "string",
       "title": "Read aloud speed",
       "description": "How fast the device's voice reads a book to you; devices with no voice have no read aloud.",
-      "enum": [
-        "0.75",
-        "1",
-        "1.25",
-        "1.5",
-        "2"
-      ],
       "default": "1",
       "x-witty-group": "Read aloud",
-      "x-witty-page": "books"
+      "x-witty-page": "books",
+      "oneOf": [
+        {
+          "const": "0.75",
+          "title": "Slower (0.75×)"
+        },
+        {
+          "const": "1",
+          "title": "Normal"
+        },
+        {
+          "const": "1.25",
+          "title": "A little faster (1.25×)"
+        },
+        {
+          "const": "1.5",
+          "title": "Faster (1.5×)"
+        },
+        {
+          "const": "2",
+          "title": "Twice as fast"
+        }
+      ]
     },
     "dictionary": {
       "type": "boolean",

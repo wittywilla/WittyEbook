@@ -155,9 +155,20 @@ try {
   assert.equal(await run("document.querySelectorAll('style, script:not([src])').length", view), 0, 'no inline script or style is in the page')
   assert.equal(await run("document.querySelector('.wk-box').shadowRoot.querySelectorAll('script, iframe, [onclick]').length", view), 0, 'nothing live is in a chapter')
   // The book's picture is loaded by path from the host (no data: address), and shows.
-  await until('the picture is loaded from the host by path', () => run("(() => { const i = document.querySelector('.wk-box').shadowRoot.querySelector('img'); return !!i && /^http:.*\\/chapter\\?path=OEBPS%2Fpic\\.png/.test(i.src) && i.complete && i.naturalWidth > 0 })()", view))
+  await until('the picture is loaded from the host by path', () => run("(() => { const i = document.querySelector('.wk-box').shadowRoot.querySelector('img'); return !!i && /^http:.*\\/signed\\//.test(i.src) && i.complete && i.naturalWidth > 0 })()", view))
   assert.ok(!(await run("document.querySelector('.wk-box').shadowRoot.innerHTML.includes('wkres:')", view)), 'no unresolved name of a resource is left')
   await shot('first-chapter')
+  // A book's dark-mode rules follow the page, which is light, not the look of the app.
+  await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'dark' }] }, view.session)
+  assert.equal(await run("getComputedStyle(document.querySelector('.wk-box').shadowRoot.querySelector('h1')).visibility", view), 'visible')
+  // The bars are in the app's colours, not the page's ink.
+  // The dark look over a white page: what is written on the bar is read against the bar.
+  const contrast = await run(`(() => {
+    const light = (c) => c.match(/[\\d.]+/g).slice(0, 3).map((v) => (v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4).reduce((s, v, i) => s + v * [0.2126, 0.7152, 0.0722][i], 0)
+    const [a, b] = [getComputedStyle(document.querySelector('.rd-titles b')).color, getComputedStyle(document.querySelector('.reader-bar')).backgroundColor].map(light).sort((x, y) => y - x)
+    return (a + 0.05) / (b + 0.05)
+  })()`, view)
+  assert.ok(contrast >= 4.5, `the title can be read on its bar: ${contrast}`)
 
   // The page turns by key, and the column the person is on moves.
   const before = await scroll(view)
@@ -193,6 +204,19 @@ try {
   await click('a[epub\\:type=noteref]')
   await until('the footnote opens in a pop-up', async () => /keeper's log/.test(await run("document.querySelector('.ep-define')?.innerText ?? ''", view)))
   await run("document.querySelector('.ep-define [aria-label=Close]').click()", view)
+  // Focus on a link further on turns to its page: the spread never stands between two.
+  // The person's own click first: a frame takes no focus before it.
+  await until('the frame has the focus', async () => {
+    for (const type of ['mousePressed', 'mouseReleased']) await send('Input.dispatchMouseEvent', { type, x: 640, y: 450, button: 'left', clickCount: 1 }, sessionId)
+    return run('document.hasFocus()', view)
+  })
+  await run("document.querySelector('.wk-box').shadowRoot.getElementById('further').focus()", view)
+  await new Promise((r) => setTimeout(r, 600))
+  await until('the spread stands at the start of a page', () => run("(() => { const b = document.querySelector('.wk-box'); const step = b.clientWidth + Math.max(32, Math.round(b.clientWidth * 0.04)); const off = b.scrollLeft % step; return b.scrollLeft > 0 && (off < 2 || step - off < 2) })()", view))
+  // Bars a keyboard holds open cover no line.
+  await run("document.querySelector('[aria-label=\"Contents\"]').focus({ focusVisible: true })", view)
+  await until('the page makes room for the bars', () => run("document.querySelector('.epub-page').getBoundingClientRect().top >= document.querySelector('.reader-bar').offsetHeight", view))
+  await run("document.querySelector('.wk-box').focus()", view)
   await click('a[href="OEBPS/three.xhtml#late"]')
   await until('the link goes to the third chapter', () => chapterIs(view, /Ships/))
   assert.ok(!(await chapterIs(view, /The Keeper/)), 'and the second is no longer shown')

@@ -18,6 +18,49 @@
       "description": "The bookshelf: what the person is reading, the next book of each series, and tabs for every book, what they are reading and have finished, series, authors and formats, each with search.",
       "sections": [
         {
+          "id": "none",
+          "component": "Notice",
+          "props": {
+            "text": "There is no books library yet. An administrator adds one, and its books appear here.",
+            "tone": "info"
+          },
+          "when": {
+            "not": {
+              "hasLibrary": "books"
+            },
+            "admin": false
+          }
+        },
+        {
+          "id": "none-admin",
+          "component": "Notice",
+          "props": {
+            "text": "There is no books library yet. Add one, choose Books as its kind and the folders your files are in.",
+            "tone": "info"
+          },
+          "when": {
+            "not": {
+              "hasLibrary": "books"
+            },
+            "admin": true
+          }
+        },
+        {
+          "id": "add-library",
+          "component": "Button",
+          "props": {
+            "label": "Add a books library",
+            "icon": "plus",
+            "to": "/settings/libraries"
+          },
+          "when": {
+            "not": {
+              "hasLibrary": "books"
+            },
+            "admin": true
+          }
+        },
+        {
           "id": "continue",
           "component": "Shelf",
           "props": {
@@ -117,7 +160,8 @@
                       "label": "Open the library scan",
                       "to": "/page/wittyebook-admin",
                       "when": {
-                        "admin": true
+                        "admin": true,
+                        "hasLibrary": "books"
                       }
                     }
                   },
@@ -159,7 +203,8 @@
                       "label": "Open the library scan",
                       "to": "/page/wittyebook-admin",
                       "when": {
-                        "admin": true
+                        "admin": true,
+                        "hasLibrary": "books"
                       }
                     }
                   },
@@ -333,7 +378,8 @@
                       "label": "Open the library scan",
                       "to": "/page/wittyebook-admin",
                       "when": {
-                        "admin": true
+                        "admin": true,
+                        "hasLibrary": "books"
                       }
                     }
                   },

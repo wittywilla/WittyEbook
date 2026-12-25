@@ -22,7 +22,7 @@ import './ebook.css'
 import { turnFor } from './turnKeys'
 import type { Finishing } from '../place'
 import { onRemote } from '../remote'
-import { clearSelection, loadChapter, mountBox, offsetAtPoint, origin, resolveResources, selectedRange, textIndex, type Box, type TextIdx } from './chapterBox'
+import { clearSelection, followScheme, loadChapter, mountBox, offsetAtPoint, origin, resolveResources, selectedRange, textIndex, type Box, type TextIdx } from './chapterBox'
 import { isNoteLink, resolveLink } from './links'
 import { fromLocator, locator } from './locator'
 
@@ -179,6 +179,8 @@ export default function EpubReader() {
   const [query, setQuery] = useState('')
   const [hitsFound, setHits] = useState<{ chapter: number; snippet: string; quote: string; prefix: string }[] | null>(null)
   const [bar, setBar] = useState(true)
+  // While a keyboard or remote is on the bars they stay up, and the page makes room so that no line lies under them.
+  const [room, setRoom] = useState<{ top: number; bottom: number } | undefined>(undefined)
   const [speaking, setSpeaking] = useState(false)
   const [ink, setInkState] = useState(() => loadInk(host))
   const [inkMode, setInkMode] = useState(false)
@@ -191,6 +193,8 @@ export default function EpubReader() {
   const lastDraw = useRef(0)
   const seenPen = useRef(false)
   const turnTimes = useRef<number[]>([])
+  const settle = useRef(0)
+  const shownPage = useRef(0)
   const barTimer = useRef<any>(null)
   const savePos = useRef(-1)
 
@@ -220,6 +224,16 @@ export default function EpubReader() {
   const pokeBar = () => { setBar(true); clearTimeout(barTimer.current); barTimer.current = setTimeout(() => setBar(false), 3500) }
   useEffect(() => { pokeBar(); return () => clearTimeout(barTimer.current) }, []) // eslint-disable-line react-hooks/exhaustive-deps
   // A mouse near the top or bottom edge brings the bars back.
+  const barsFocus = (e: React.FocusEvent) => {
+    const on = e.target as HTMLElement
+    if (!on.matches(':focus-visible') || !on.closest('.reader-bar, .reader-foot')) return
+    const root = e.currentTarget as HTMLElement
+    const top = root.querySelector<HTMLElement>('.reader-bar')?.offsetHeight ?? 0
+    const foot = root.querySelector<HTMLElement>('.reader-foot')
+    const bottom = foot ? root.clientHeight - foot.offsetTop : 0
+    setRoom((r) => (r?.top === top + 8 && r.bottom === bottom + 8 ? r : { top: top + 8, bottom: bottom + 8 }))
+  }
+  const barsBlur = (e: React.FocusEvent) => { if (!(e.relatedTarget as HTMLElement | null)?.closest?.('.reader-bar, .reader-foot')) setRoom(undefined) }
   const edgeHover = (y: number) => { if (y < 72 || y > window.innerHeight - 96) pokeBar() }
 
 
@@ -239,7 +253,8 @@ export default function EpubReader() {
     // The page's exact width: rounding it would make the columns drift
     // from the pages a little more on every turn.
     const r = pageEl.current!.getBoundingClientRect()
-    const W = r.width, H = Math.floor(r.height)
+    // The height of the page's frame: the page box itself has the height set here last.
+    const W = r.width, H = Math.floor(pageEl.current!.parentElement!.clientHeight)
     const gap = Math.max(32, Math.round(W * 0.04))
     return { W, H, gap, step: W + gap }
   }
@@ -257,8 +272,9 @@ export default function EpubReader() {
     const fam = FAMILIES[p.family]
     // The page is the shadow root's host (the module turned the chapter's html and body rules into :host
     // rules); .wk-body is the content. The reader's rules are !important, over the chapter's.
+    followScheme(d, dark)
     d.style.textContent = `
-      :host{display:block!important;background:${bg}!important;color:${fg}!important;font-size:${p.font}%!important;-webkit-text-size-adjust:none;touch-action:${inkMode ? 'none' : paged ? 'pinch-zoom' : 'auto'};margin:0!important;padding:0!important}
+      :host{color-scheme:${dark ? 'dark' : 'light'}!important;position:relative!important;display:block!important;background:${bg}!important;color:${fg}!important;font-size:${p.font}%!important;-webkit-text-size-adjust:none;touch-action:${inkMode ? 'none' : paged ? 'pinch-zoom' : 'auto'};margin:0!important;padding:0!important}
       ${inkMode ? ':host{cursor:crosshair;-webkit-user-select:none;user-select:none}' : ''}
       .wk-body{margin:0!important;background:transparent!important;color:inherit!important;line-height:${p.line}!important;${paged ? 'padding:0!important' : 'padding:28px 0 120px!important'}}
       ${fam ? `.wk-body,.wk-body p,.wk-body div,.wk-body span,.wk-body li,.wk-body td,.wk-body blockquote,.wk-body h1,.wk-body h2,.wk-body h3,.wk-body h4,.wk-body h5,.wk-body h6{font-family:${fam}!important}` : ''}
@@ -267,6 +283,7 @@ export default function EpubReader() {
       .wk-body ::selection{background:rgba(10,132,255,.3)}
       mark[data-ann]{background:var(--c)!important;color:inherit!important;border-radius:2px;cursor:pointer}
       mark[data-ann][data-note]{text-decoration:underline dotted ${muted};text-underline-offset:3px}
+      .wk-nopic{font-style:italic}
       mark.wms-flash{background:rgba(255,159,10,.55)!important;color:inherit!important}
       ${paged ? `:host{height:${H}px!important;column-count:${cols}!important;column-width:auto!important;column-gap:${gap}px!important;column-fill:auto!important;overflow:hidden!important}
       .wk-body{height:${H}px!important;box-sizing:border-box}` : ':host{height:100%!important;overflow-y:auto!important;overflow-x:hidden!important}'}`
@@ -276,7 +293,12 @@ export default function EpubReader() {
     const d = doc()
     if (!d || !paged) return 1
     const { step, gap } = geometry()
+    // Where the last page ends. A last spread with one column is narrower than the page box, so without this the box
+    // couldn't scroll to where it starts, and would stand between two spreads.
+    const end = d.root.getElementById('wk-end') ?? d.root.appendChild(Object.assign(document.createElement('div'), { id: 'wk-end' }))
+    end.style.cssText = 'position:absolute;top:0;left:0;width:1px;height:1px'
     const n = Math.max(1, Math.ceil((d.el.scrollWidth + gap) / step - 0.01))
+    end.style.left = `${n * step - gap - 1}px`
     setPages(n)
     return n
   }
@@ -291,6 +313,7 @@ export default function EpubReader() {
       if (animate && !calm) d.el.scrollTo({ left, behavior: 'smooth' })
       else d.el.scrollLeft = left
     }
+    shownPage.current = pg
     setPage(pg)
     setTick((t) => t + 1)
   }
@@ -298,7 +321,8 @@ export default function EpubReader() {
   const relayout = () => {
     const d = doc()
     if (!d) return
-    const frac = page / Math.max(1, pages)
+    // The page shown last, also when the state has not caught up yet.
+    const frac = shownPage.current / Math.max(1, pages)
     style()
     const n = measure()
     if (paged) show(Math.min(n - 1, Math.round(frac * n)))
@@ -404,6 +428,7 @@ export default function EpubReader() {
     const offs = [
       on('mouseup', 'select'), on('click', 'click'), on('mousemove', 'hover', { passive: true }), on('pointerdown', 'down'), on('pointermove', 'move'),
       on('pointerup', 'up'), on('pointercancel', 'up'), on('touchstart', 'touchstart', { passive: true }), on('touchend', 'touchend'), on('scroll', 'scroll', { passive: true }),
+      on('focusin', 'focusin'),
     ]
     return () => offs.forEach((f) => f())
   }, [])
@@ -414,17 +439,13 @@ export default function EpubReader() {
   // Chapters ready to show, with their pictures and fonts named by address: the one on show and the next, which is
   // fetched as soon as the one on show is up, so a turn into it has nothing to wait for.
   const ready = useRef(new Map<number, Promise<string>>())
-  // The start of every address the host gave for the book's own pictures and fonts: the only outside `src` a chapter keeps.
-  const trusted = useRef('')
+  // Every address the host gave for the book's own pictures and fonts. Each is signed for itself.
+  const trusted = useRef(new Set<string>())
   const htmlOf = (i: number): Promise<string> => {
     const have = ready.current.get(i)
     if (have) return have
     const made = host.epub!.chapterHtml!(spine[i]).then(async (h) => {
-      if (!trusted.current) {
-        const u = new URL(await Promise.resolve(host.epub!.chapterUrl(spine[i])))
-        trusted.current = u.origin + u.pathname
-      }
-      return resolveResources(h, (path) => host.epub!.chapterUrl(path))
+      return resolveResources(h, (path) => host.epub!.chapterUrl(path), trusted.current)
     })
     ready.current.set(i, made)
     made.catch(() => ready.current.get(i) === made && ready.current.delete(i))
@@ -459,6 +480,7 @@ export default function EpubReader() {
     window.addEventListener('resize', r)
     return () => { window.removeEventListener('resize', r); cancelAnimationFrame(raf) }
   })
+  useEffect(() => { const f = requestAnimationFrame(relayout); return () => cancelAnimationFrame(f) }, [room]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { paint() }, [paint])
   useEffect(() => { if (inkMode) { setSel(null); setEdit(null); const d = doc(); if (d) clearSelection(d) } }, [inkMode]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (paged && loaded.current) { save(locator(chapter, textFrac())); host.finished?.(chapter === spine.length - 1 && page >= pages - 1) } }, [chapter, page, pages, paged, save]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -785,7 +807,7 @@ export default function EpubReader() {
   const touchX = useRef<number | null>(null)
   H.current = {
     key: onKey, select: onSelect, click: onClickDoc, down: onDown, move: onMove, up: onUp,
-    show: (b: Element) => reveal(b),
+    show: (b: Element | null) => { if (b) reveal(b); else if (paged) show(shownPage.current) },
     hover: (e: MouseEvent) => { if (!drawing.current) edgeHover(e.clientY) },
     nextChapter: chapter + 1 < spine.length ? () => goChapter(chapter + 1) : undefined,
     touchstart: (e: TouchEvent) => { touchX.current = drawing.current ? null : e.touches[0].clientX },
@@ -797,8 +819,28 @@ export default function EpubReader() {
       if (Math.abs(dx) > 50 && paged && !drawing.current) turn(dx < 0 ? 1 : -1)
       else setTimeout(onSelect, 50)
     },
+    // Focus on a link further on turns to its page, as a whole.
+    focusin: () => {
+      const d = doc()
+      const at = d?.root.activeElement
+      if (paged && d && at) reveal(at)
+    },
     scroll: () => {
-      if (paged) return
+      if (paged) {
+        // The browser scrolls the page box by itself to show what has focus or is selected: once it rests, the
+        // spread is set back where its page starts.
+        clearTimeout(settle.current)
+        settle.current = window.setTimeout(() => {
+          const d = doc()
+          if (!d || Math.abs(d.el.scrollLeft - shownPage.current * geometry().step) <= 1) return
+          // What has the focus, when the scroll was to show it, is where the reader now is.
+          const at = d.root.activeElement
+          const seen = at && at.getBoundingClientRect()
+          const box = origin(d)
+          H.current.show?.(at && seen && seen.left < box.right && seen.right > box.left ? at : null)
+        }, 200)
+        return
+      }
       const el = doc()?.el
       if (!el) return
       const end = el.scrollTop + el.clientHeight >= el.scrollHeight - 4
@@ -838,8 +880,8 @@ export default function EpubReader() {
   const toc = info.toc?.length ? info.toc : spine.map((s, i) => ({ title: `Section ${i + 1}`, href: s }))
   const panelTitle = { contents: 'Contents', notes: 'Notes & highlights', search: 'Search', display: 'Text and display' }
   return (
-    <div className={'reader epub2 theme-' + p.theme + (paged ? ' paged' : '') + (inkMode ? ' inking' : '')} style={{ background: bg, color: fg }} onMouseMove={(e) => edgeHover(e.clientY)}>
-      <div className="epub-page" style={{ left: margin, right: margin }}>
+    <div className={'reader epub2 theme-' + p.theme + (paged ? ' paged' : '') + (inkMode ? ' inking' : '')} style={{ background: bg }} onMouseMove={(e) => edgeHover(e.clientY)} onFocus={barsFocus} onBlur={barsBlur}>
+      <div className="epub-page" style={{ left: margin, right: margin, color: fg, ...room }}>
         <div ref={pageEl} className="wk-box" tabIndex={0} role="document" aria-label={it.title} />
         <svg className="ink-layer" aria-hidden="true">
           <InkDefs />
@@ -850,7 +892,7 @@ export default function EpubReader() {
         </svg>
       </div>
       {lost && (
-        <div className="epub-lost" role="alert" style={{ background: bg }}>
+        <div className="epub-lost" role="alert" style={{ background: bg, color: fg }}>
           <b>This chapter can't be shown</b>
           <span>It couldn't be read. The rest of the book is still here.</span>
           <div>
@@ -894,7 +936,7 @@ export default function EpubReader() {
           </div>
         </div>
       )}
-      {!bar && !panel && !inkMode && paged && <div className="epub-mini-progress" aria-hidden="true">{pct}%</div>}
+      {!bar && !panel && !inkMode && paged && <div className="epub-mini-progress" style={{ color: fg }} aria-hidden="true">{pct}%</div>}
 
       {panel && (
         <Sheet title={panelTitle[panel]} onClose={() => setPanel(null)}>

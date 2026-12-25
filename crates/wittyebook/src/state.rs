@@ -59,7 +59,7 @@ impl State {
                 Ok(db)
             }
             Err(e) => {
-                tracing::error!(cat = "library", err = %e, "its database can't be reached");
+                tracing::error!(cat = "library", "WittyEbook can't open its own database: {e}");
                 Err(Fail::new(503, "EBOOK503", "WittyEbook can't reach its data right now"))
             }
         }
@@ -109,7 +109,7 @@ impl State {
             && let Some(user) = data.get("user").and_then(Value::as_str).filter(|u| !u.is_empty())
         {
             self.db()?.forget_user(user)?;
-            tracing::info!(cat = "library", user, "an account's notes went with it");
+            tracing::info!(cat = "library", "the notes of the removed account {user} were removed too");
         }
         Ok(())
     }
