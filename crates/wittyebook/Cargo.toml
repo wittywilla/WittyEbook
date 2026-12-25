@@ -23,7 +23,7 @@ image = { version = "0.25", default-features = false, features = ["png", "jpeg",
 resvg = { version = "0.51", default-features = false }
 ureq = { version = "3", default-features = false, features = ["rustls"] }
 witty = { git = "https://github.com/wittywilla/WittyMediaSDK", rev = "f14e345a3d54dfbf5cea843a9f75619f3513b031" }
-witty-ink = { git = "https://github.com/wittywilla/WittyInk", rev = "68ed08e9d2a44c0aa3317d6f4f08116486722c55" }
+witty-ink = { git = "https://github.com/wittywilla/WittyInk", rev = "7624e93f3eefa9ee50d17b6d318bc3f92c3472bb" }
 witty-ebook = { path = "../witty-ebook", features = ["store"] }
 
 [target.'cfg(any(target_os = "linux", target_os = "android"))'.dependencies]

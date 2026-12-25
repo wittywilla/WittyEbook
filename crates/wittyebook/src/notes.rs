@@ -69,7 +69,7 @@ pub async fn update<H: Hosting>(host: &H, db: &Db, who: &Who, item: &str, id: &s
     let id = note_id(id)?;
     let patch: Patch = serde_json::from_slice(body).map_err(|_| Fail::bad("that isn't a note"))?;
     if !colour_ok(&patch.color) {
-        return Err(Fail::bad("unknown colour"));
+        return Err(Fail::bad("unknown color"));
     }
     host.visible(item).await?;
     db.update(&who.id, item, id, &patch.color, &clip(&patch.note, 10_000))?;

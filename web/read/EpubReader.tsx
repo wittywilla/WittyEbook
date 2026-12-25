@@ -17,7 +17,7 @@
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { centerline, cite, colorName, Define, Field, fill, HighlightEditor, hits, IconBack, IconBookmark, IconClose, IconContents, IconHandwriting, IconNext, IconNotes, IconPrev, IconSearch, IconSettings, IconSpeaker, IconStop, InkBar, InkDefs, InkStroke, loadInk, NotesPanel, NotesFiles, outline, pointPressure, Range, saveInk, SelectionBar, settingBool, settingEnum, settingInt, laterSaver, Sheet, useAnnotations, useColorLabels, useHost, type Ann, type ReaderHost, type DrawTool, type InkPrefs, type Stroke } from '@wittywilla/wittyink'
+import { centerline, cite, colorName, Define, Field, fill, HighlightEditor, hits, IconBack, IconBookmark, IconClose, IconContents, IconHandwriting, IconNext, IconNotes, IconPrev, IconSearch, IconSettings, IconSpeaker, IconStop, InkBar, InkDefs, InkStroke, loadInk, NotesPanel, NotesFiles, outline, pointPressure, Range, remoteKey, saveInk, SelectionBar, settingBool, settingEnum, settingInt, laterSaver, Sheet, useAnnotations, useColorLabels, useHost, type Ann, type ReaderHost, type DrawTool, type InkPrefs, type Stroke } from '@wittywilla/wittyink'
 import './ebook.css'
 import { turnFor } from './turnKeys'
 import type { Finishing } from '../place'
@@ -532,6 +532,8 @@ export default function EpubReader() {
       return
     }
     const overlay = !!(panel || sel || edit || define || foot)
+    if (!overlay && !inkMode && document.documentElement.classList.contains('tv-mode')
+      && remoteKey(e, pokeBar, () => { (document.activeElement as HTMLElement | null)?.blur(); setRoom(undefined) }, !paged)) { e.preventDefault(); return }
     const dir = turnFor(e.key, overlay)
     if (dir) { e.preventDefault(); turn(dir) }
     else if (overlay) return

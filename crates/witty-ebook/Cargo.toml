@@ -19,7 +19,7 @@ rusqlite = { version = "0.44", features = ["bundled"], optional = true }
 serde = { version = "1", features = ["derive"], optional = true }
 serde_json = { version = "1", optional = true }
 # What every reader shares: notes, places and the file they are saved in. No server in it.
-witty-ink = { git = "https://github.com/wittywilla/WittyInk", rev = "68ed08e9d2a44c0aa3317d6f4f08116486722c55", optional = true }
+witty-ink = { git = "https://github.com/wittywilla/WittyInk", rev = "7624e93f3eefa9ee50d17b6d318bc3f92c3472bb", optional = true }
 miniz_oxide = "0.9"
 encoding_rs = "0.8"
 html-escape = "0.3"
