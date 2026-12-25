@@ -1992,6 +1992,9 @@ name = "tracing-core"
 version = "0.1.37"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "35ce68ad442924d0ecb5b35745e9f6c4acff2825ebb76cfccafacef9eed5315f"
+dependencies = [
+ "valuable",
+]
 
 [[package]]
 name = "try-lock"
@@ -2129,6 +2132,12 @@ name = "utf_types"
 version = "1.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3a3b425286980a367278453f3b6d28cdcb134b574e5a35824a6ff5eebad50bb6"
+
+[[package]]
+name = "valuable"
+version = "0.1.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ba73ea9cf16a25df0c8caa16c51acb937d5712a8429db78a3ee29d5dcacd3a65"
 
 [[package]]
 name = "vcpkg"
@@ -2305,7 +2314,7 @@ checksum = "1ebf944e87a7c253233ad6766e082e3cd714b5d03812acc24c318f549614536e"
 [[package]]
 name = "witty"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyMediaSDK?rev=8a25ef5127c31ab51620dca1ccc5d02b42d480af#8a25ef5127c31ab51620dca1ccc5d02b42d480af"
+source = "git+https://github.com/wittywilla/WittyMediaSDK?rev=f14e345a3d54dfbf5cea843a9f75619f3513b031#f14e345a3d54dfbf5cea843a9f75619f3513b031"
 dependencies = [
  "axum",
  "base64 0.23.1",
@@ -2318,6 +2327,7 @@ dependencies = [
  "tokio",
  "tokio-tungstenite 0.30.0",
  "tower-http",
+ "tracing-core",
  "witty-api",
  "witty-doc",
  "witty-screens",
@@ -2326,7 +2336,7 @@ dependencies = [
 [[package]]
 name = "witty-api"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyMediaSDK?rev=8a25ef5127c31ab51620dca1ccc5d02b42d480af#8a25ef5127c31ab51620dca1ccc5d02b42d480af"
+source = "git+https://github.com/wittywilla/WittyMediaSDK?rev=f14e345a3d54dfbf5cea843a9f75619f3513b031#f14e345a3d54dfbf5cea843a9f75619f3513b031"
 dependencies = [
  "axum",
  "base64 0.23.1",
@@ -2344,7 +2354,7 @@ dependencies = [
 [[package]]
 name = "witty-doc"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyMediaSDK?rev=8a25ef5127c31ab51620dca1ccc5d02b42d480af#8a25ef5127c31ab51620dca1ccc5d02b42d480af"
+source = "git+https://github.com/wittywilla/WittyMediaSDK?rev=f14e345a3d54dfbf5cea843a9f75619f3513b031#f14e345a3d54dfbf5cea843a9f75619f3513b031"
 dependencies = [
  "serde_json",
 ]
@@ -2367,7 +2377,7 @@ dependencies = [
 [[package]]
 name = "witty-ink"
 version = "0.6.0-alpha"
-source = "git+https://github.com/wittywilla/WittyInk?rev=fbace6517fa01c420146b7341b5dcc54f2614273#fbace6517fa01c420146b7341b5dcc54f2614273"
+source = "git+https://github.com/wittywilla/WittyInk?rev=68ed08e9d2a44c0aa3317d6f4f08116486722c55#68ed08e9d2a44c0aa3317d6f4f08116486722c55"
 dependencies = [
  "serde",
  "serde_json",
@@ -2377,7 +2387,7 @@ dependencies = [
 [[package]]
 name = "witty-screens"
 version = "0.10.0-alpha"
-source = "git+https://github.com/wittywilla/WittyMediaSDK?rev=8a25ef5127c31ab51620dca1ccc5d02b42d480af#8a25ef5127c31ab51620dca1ccc5d02b42d480af"
+source = "git+https://github.com/wittywilla/WittyMediaSDK?rev=f14e345a3d54dfbf5cea843a9f75619f3513b031#f14e345a3d54dfbf5cea843a9f75619f3513b031"
 dependencies = [
  "flate2",
  "jiff",

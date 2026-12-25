@@ -20,7 +20,7 @@
  * pixels and `font` as a font-family.
  * @typedef {{ surface: string, surfaceRaised: string, text: string, textMuted: string, accent: string, onAccent: string, border: string, field: string, danger: string, focus: string, radius: number, font: string }} ThemeTokens
  */
-/** @typedef {{ mode: 'light' | 'dark', tokens: ThemeTokens, headingEnd?: number }} Theme */
+/** @typedef {{ mode: 'light' | 'dark', tokens: ThemeTokens, headingEnd?: number, controlRadius?: number, headingFont?: string, values?: Record<string, string | number | boolean> }} Theme */
 /** @typedef {{ id: string, name: string, profile?: string, admin: boolean }} Person */
 /** What a view or page is opened with: at most 4 KB written out. @typedef {Record<string, string | number | boolean>} ViewParams */
 /** @typedef {'play' | 'pause' | 'seek' | 'skip' | 'stop' | 'next' | 'previous' | 'volume'} ControlAction */
@@ -69,10 +69,31 @@ export function applyTokens(tokens, style = globalThis.document?.documentElement
   for (const [k, v] of Object.entries(tokens)) style.setProperty(`--${KEBAB(k)}`, k === 'radius' ? `${v}px` : String(v))
 }
 
+/** A name and a word that may be written into a style sheet as they are. */
+const PLAIN_NAME = /^[A-Za-z][A-Za-z0-9_-]{0,39}$/
+const PLAIN_WORD = /^[\p{L}\p{N} .,#%+_-]{1,80}$/u
+/** The variables the last look's `values` set. */
+let valued = []
+
 /**
- * Sets a look: its tokens, `--control-radius`, the corner of its buttons (`--radius` when the look says no other), and
+ * Sets each value of a world's theme as `--v-<name>`, and takes away those the look before had. One that isn't a plain
+ * word, a number or a switch gets no variable: `theme.values` has it.
+ */
+function applyValues(values, style) {
+  for (const name of valued) style?.removeProperty?.(name)
+  valued = []
+  for (const [k, v] of Object.entries(values ?? {})) {
+    if (!PLAIN_NAME.test(k) || !PLAIN_WORD.test(String(v))) continue
+    style?.setProperty(`--v-${k}`, String(v))
+    valued.push(`--v-${k}`)
+  }
+}
+
+/**
+ * Sets a look: its tokens, `--control-radius`, the corner of its buttons (`--radius` when the look says no other),
+ * `--heading-font`, the font of its headings (`--font` when the look says no other), and
  * `--heading-end`, the room the app's own buttons take at the end of the first row of a view that draws the page's
- * heading itself (`0px` when they take none). `data-mode` on `:root` says `light` or `dark`, and `color-scheme` there
+ * heading itself (`0px` when they take none). In a module's world each of the theme's `values` is `--v-<name>`. `data-mode` on `:root` says `light` or `dark`, and `color-scheme` there
  * the same, for the browser's own fields, lists and scroll bars. It has to be on `:root`: the app's page says its own
  * there, and a browser gives a view that says another an opaque background.
  * @param {Partial<Theme> | undefined} theme
@@ -82,6 +103,8 @@ function applyLook(theme) {
   const style = globalThis.document?.documentElement?.style
   style?.setProperty('--heading-end', `${theme?.headingEnd ?? 0}px`)
   style?.setProperty('--control-radius', `${theme?.controlRadius ?? theme?.tokens?.radius ?? 8}px`)
+  style?.setProperty('--heading-font', theme?.headingFont ?? theme?.tokens?.font ?? 'inherit')
+  applyValues(theme?.values, style)
   if (theme?.mode !== 'light' && theme?.mode !== 'dark') return
   globalThis.document?.documentElement?.setAttribute?.('data-mode', theme.mode)
   style?.setProperty('color-scheme', theme.mode)
@@ -233,7 +256,8 @@ export async function connect({ timeout = 10000 } = {}) {
      * targets and move focus with the arrow keys. A view opened by an `extends.actions` entry that runs it is given
      * `params.item` (for `on: "item"`) or `params.library` (`on: "library"`).
      * `can` is what this host can do that not every host can; ask with `witty.can`.
-     * @type {{ api: string, module: string, can?: string[], view: string, person: Person, device: 'tv' | 'phone' | 'tablet' | 'desktop' | 'web', platform?: string, theme: Theme, locale: string, params?: Record<string, unknown> }}
+     * `app` is the module's id when it runs as an app of its own, without a server.
+     * @type {{ api: string, module: string, app?: string, can?: string[], view: string, person: Person, device: 'tv' | 'phone' | 'tablet' | 'desktop' | 'web', platform?: string, theme: Theme, locale: string, params?: Record<string, unknown> }}
      */
     hello,
     /**
