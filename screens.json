@@ -1215,21 +1215,6 @@
       "placement": {
         "phone": "more"
       }
-    },
-    {
-      "id": "wittyebook-admin",
-      "label": "Books reader",
-      "icon": "book",
-      "type": "page",
-      "page": "wittyebook-admin",
-      "when": {
-        "admin": true,
-        "hasLibrary": "books"
-      },
-      "placement": {
-        "phone": "more",
-        "tv": "hidden"
-      }
     }
   ]
 }
