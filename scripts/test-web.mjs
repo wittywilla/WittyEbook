@@ -107,7 +107,9 @@ test('screens.json has the bookshelf, the administrator\'s page, something for e
   assert.deepEqual([scan.source, scan.repeat], [{ item: '$each', type: 'libraryScan' }, { over: 'libraries', kinds: ['books'] }])
   assert.ok(scan.props.empty === 'message' && /administrators/.test(scan.props.emptyText), 'non-administrators are told, not shown nothing')
   assert.ok(admin.sections.some((x) => x.component === 'Button' && !x.when), 'a button a remote can stop on, always there')
-  assert.deepEqual(screens.navigation.map((n) => [n.page, n.when, n.placement]), [['wittyebook', { hasLibrary: 'books' }, { phone: 'more' }], ['wittyebook-admin', { admin: true, hasLibrary: 'books' }, { phone: 'more', tv: 'hidden' }]])
+  assert.deepEqual(screens.navigation.map((n) => [n.page, n.when, n.placement]), [['wittyebook', { hasLibrary: 'books' }, { phone: 'more' }]])
+  // What sets the reader up is in Settings, for administrators.
+  assert.deepEqual(manifest.extends.menus.map((e) => [e.menu, e.admin, e.run.page]), [['admin', true, 'wittyebook-admin']])
   // The names in the SDK's schemas/sdui/9/catalogue/icons.json (at the pinned revision).
   const icons = ['album', 'artist', 'audiobook', 'book', 'calendar', 'chart', 'check', 'clock', 'close', 'collection', 'comic', 'devices', 'disc', 'download', 'expand', 'filter', 'fire', 'folder', 'game', 'globe', 'grid', 'guide', 'heart', 'history', 'home', 'info', 'kids', 'library', 'list', 'live', 'mic', 'more', 'movie', 'music', 'photo', 'play', 'plug', 'plus', 'podcast', 'radio', 'record', 'search', 'settings', 'share', 'show', 'shuffle', 'sort', 'sparkles', 'star', 'tv', 'user', 'users', 'video', 'warning']
   const named = new Set()

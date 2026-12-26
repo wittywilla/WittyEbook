@@ -818,7 +818,7 @@
           "props": {
             "title": "{each}",
             "empty": "message",
-            "emptyText": "Only administrators can scan a library."
+            "emptyText": "Once there is a book library, administrators can scan it here."
           },
           "source": {
             "item": "$each",
