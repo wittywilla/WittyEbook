@@ -7,7 +7,7 @@ What changed in WittyEbook, newest first. What changed before it had a repositor
 
 ### What's new
 
-- **Books reader is in Settings**, for administrators, and no longer in the main menu.
+- **Setting up is in one place**: book libraries are added and scanned in the server's Settings, Libraries, and the extra Books reader page is gone. With no library, Ebooks says what it is for and how to start. The pages of a series, an author, a format and a genre show their name again.
 - The reader takes the look's button corner, and light or dark with it.
 - Pictures inside a book show: title pages too, also ones drawn as a picture or named in another case.
 - A book's dark-mode rules follow the page color, the bars keep the app's colors, a spread never stands between pages, and bars held open by a keyboard or remote cover no line.
