@@ -185,9 +185,9 @@
     "dictionary": {
       "type": "boolean",
       "title": "Look up words in an online dictionary",
-      "description": "On: a person who selects a word can look it up. The module sends that one word, and nothing else, to a free dictionary service (api.dictionaryapi.dev); nobody's device talks to it. Off: the reader has no Define button.",
+      "description": "On: select a word while you read to look it up. This server sends that one word, and nothing else, to a free dictionary (api.dictionaryapi.dev). Off: nothing is sent, and the reader has no Define button.",
       "default": true,
-      "x-witty-group": "Definitions",
+      "x-witty-group": "Dictionary",
       "x-witty-page": "books"
     }
   }

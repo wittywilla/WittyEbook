@@ -100,18 +100,6 @@
     }
   ],
   "extends": {
-    "menus": [
-      {
-        "id": "wittyebook-admin",
-        "menu": "admin",
-        "label": "Books reader",
-        "icon": "book",
-        "admin": true,
-        "run": {
-          "page": "wittyebook-admin"
-        }
-      }
-    ],
     "readers": [
       {
         "formats": [

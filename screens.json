@@ -11,9 +11,6 @@
       "title": "Ebooks",
       "icon": "book",
       "scope": "wittyebook",
-      "when": {
-        "hasLibrary": "books"
-      },
       "ttlSeconds": 10,
       "description": "The bookshelf: what the person is reading, the next book of each series, and tabs for every book, what they are reading and have finished, series, authors and formats, each with search.",
       "sections": [
@@ -21,7 +18,7 @@
           "id": "none",
           "component": "Notice",
           "props": {
-            "text": "There is no books library yet. An administrator adds one, and its books appear here.",
+            "text": "Your ebooks show here once an administrator adds a books library.",
             "tone": "info"
           },
           "when": {
@@ -35,7 +32,7 @@
           "id": "none-admin",
           "component": "Notice",
           "props": {
-            "text": "There is no books library yet. Add one, choose Books as its kind and the folders your files are in.",
+            "text": "Ebooks shows the books from your libraries, with your place in each one. To start, add a library: choose Books as its kind, then the folders your files are in.",
             "tone": "info"
           },
           "when": {
@@ -51,7 +48,8 @@
           "props": {
             "label": "Add a books library",
             "icon": "plus",
-            "to": "/settings/libraries"
+            "to": "/settings/libraries",
+            "variant": "primary"
           },
           "when": {
             "not": {
@@ -75,6 +73,9 @@
             "show": "reading",
             "library": "$of",
             "limit": 20
+          },
+          "when": {
+            "hasLibrary": "books"
           }
         },
         {
@@ -91,6 +92,9 @@
             "show": "next",
             "library": "$of",
             "limit": 20
+          },
+          "when": {
+            "hasLibrary": "books"
           }
         },
         {
@@ -157,8 +161,8 @@
                     "emptyText": "No books here",
                     "emptyHint": "Add books to a books library's folders, then scan it. EPUB, MOBI, DOCX and ten other formats are read here. If you are searching, change the search or the filters.",
                     "emptyAction": {
-                      "label": "Open the library scan",
-                      "to": "/page/wittyebook-admin",
+                      "label": "Open Libraries",
+                      "to": "/settings/libraries",
                       "when": {
                         "admin": true,
                         "hasLibrary": "books"
@@ -200,8 +204,8 @@
                     "emptyText": "No books here",
                     "emptyHint": "Add books to a books library's folders, then scan it. EPUB, MOBI, DOCX and ten other formats are read here.",
                     "emptyAction": {
-                      "label": "Open the library scan",
-                      "to": "/page/wittyebook-admin",
+                      "label": "Open Libraries",
+                      "to": "/settings/libraries",
                       "when": {
                         "admin": true,
                         "hasLibrary": "books"
@@ -240,7 +244,7 @@
                     "title": "",
                     "cardStyle": "book",
                     "empty": "message",
-                    "emptyText": "Nothing begun",
+                    "emptyText": "Nothing started yet",
                     "emptyHint": "Open a book, and it shows here with how far you are."
                   },
                   "source": {
@@ -375,8 +379,8 @@
                     "emptyText": "No books here",
                     "emptyHint": "Add books to a books library's folders, then scan it. EPUB, MOBI, DOCX and ten other formats are read here.",
                     "emptyAction": {
-                      "label": "Open the library scan",
-                      "to": "/page/wittyebook-admin",
+                      "label": "Open Libraries",
+                      "to": "/settings/libraries",
                       "when": {
                         "admin": true,
                         "hasLibrary": "books"
@@ -427,7 +431,10 @@
                 }
               ]
             }
-          ]
+          ],
+          "when": {
+            "hasLibrary": "books"
+          }
         }
       ]
     },
@@ -523,7 +530,7 @@
     {
       "id": "wittyebook-series",
       "kind": "custom",
-      "title": "{title}",
+      "title": "{name}",
       "icon": "collection",
       "scope": "wittyebook",
       "when": {
@@ -592,7 +599,7 @@
     {
       "id": "wittyebook-author",
       "kind": "custom",
-      "title": "{title}",
+      "title": "{name}",
       "icon": "user",
       "scope": "wittyebook",
       "when": {
@@ -661,7 +668,7 @@
     {
       "id": "wittyebook-format",
       "kind": "custom",
-      "title": "{title}",
+      "title": "{name}",
       "icon": "folder",
       "scope": "wittyebook",
       "when": {
@@ -730,7 +737,7 @@
     {
       "id": "wittyebook-genre",
       "kind": "custom",
-      "title": "{title}",
+      "title": "{name}",
       "icon": "filter",
       "scope": "wittyebook",
       "when": {
@@ -792,66 +799,6 @@
             "genre": "$item",
             "library": "$of",
             "filterable": true
-          }
-        }
-      ]
-    },
-    {
-      "id": "wittyebook-admin",
-      "kind": "custom",
-      "title": "Books reader",
-      "icon": "book",
-      "description": "For administrators: each book library's scan, as the server shows it (how far it has got, and Scan for changes and Full rescan), then a way to the reader's settings. Everyone else sees what the reader is and a way to their own settings, and the scans say only administrators can start them.",
-      "scope": "wittyebook",
-      "sections": [
-        {
-          "id": "about",
-          "component": "Text",
-          "props": {
-            "role": "body",
-            "text": "WittyEbook reads the books in your libraries: EPUB, MOBI, AZW, AZW3, PDB, FictionBook, DOCX, DOC, OpenDocument, RTF, Markdown, web pages and plain text. After you add books to a library's folders, scan it here to see them, with their titles, authors and covers. Page colors, fonts, spacing and the dictionary are in the reader's settings."
-          }
-        },
-        {
-          "id": "scan",
-          "component": "List",
-          "props": {
-            "title": "{each}",
-            "empty": "message",
-            "emptyText": "Once there is a book library, administrators can scan it here."
-          },
-          "source": {
-            "item": "$each",
-            "type": "libraryScan"
-          },
-          "repeat": {
-            "over": "libraries",
-            "kinds": [
-              "books"
-            ]
-          }
-        },
-        {
-          "id": "none",
-          "component": "Text",
-          "props": {
-            "role": "caption",
-            "text": "There is no book library yet. An administrator adds one in the server's library settings."
-          },
-          "when": {
-            "not": {
-              "hasLibrary": "books"
-            }
-          }
-        },
-        {
-          "id": "settings",
-          "component": "Button",
-          "props": {
-            "label": "Reader settings",
-            "icon": "settings",
-            "variant": "secondary",
-            "to": "/settings/me"
           }
         }
       ]
