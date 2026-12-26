@@ -9,7 +9,7 @@
   "status": "beta",
   "api": "7",
   "server": ">=0.10.0-alpha <0.11.0",
-  "summary": "A reader for books: EPUB, MOBI, AZW, AZW3, PDB, FictionBook, DOCX, DOC, OpenDocument, RTF, Markdown, web pages and text, with notes, handwriting and definitions.",
+  "summary": "Read EPUB, MOBI and many other books, with notes, handwriting and word lookup",
   "description": "docs/description.md",
   "icon": "icon.svg",
   "categories": [
@@ -18,36 +18,36 @@
   "permissions": [
     {
       "capability": "data",
-      "why": "Keeps each person's notes, bookmarks and reader settings in a database of its own."
+      "why": "To keep your notes, bookmarks and reader settings."
     },
     {
       "capability": "features.use",
       "features": [
         "reader.ink"
       ],
-      "why": "Gets the person's handwriting and highlight choices from WittyInk, so one setting covers every reader."
+      "why": "To use your handwriting and highlight choices from WittyInk, so one setting covers every reader."
     },
     {
       "capability": "history.read",
       "optional": true,
-      "why": "Shows on the shelf which books a person has begun or finished in another reader or app. Without it, the shelf knows only what was read here."
+      "why": "To show on the shelf which books you began or finished in another reader or app."
     },
     {
       "capability": "history.write",
       "optional": true,
-      "why": "Marks a book as finished or not read in the server's own history when a person says so on the shelf."
+      "why": "To mark a book as finished or not read when you say so on the shelf."
     },
     {
       "capability": "library.read",
-      "why": "Finds a book's files and checks that a person may open the book before it shows or keeps anything for them."
+      "why": "To find your books and check that you may open one."
     },
     {
       "capability": "library.write",
-      "why": "Sets a book's cover as the item's picture, when the book carries one and nobody has chosen another."
+      "why": "To show a book's own cover as its picture, when nobody has chosen another."
     },
     {
       "capability": "media.read",
-      "why": "Reads a book's file a part at a time: its chapters when someone reads it, and its title and author when a scan looks at it."
+      "why": "To open a book for reading, and to get its title and author when its library is scanned."
     },
     {
       "capability": "network",
@@ -55,14 +55,14 @@
         "api.dictionaryapi.dev"
       ],
       "optional": true,
-      "why": "Looks up a word a person selects in a free online dictionary. Only the word is sent, and only to this address."
+      "why": "To look up a word you select in a free online dictionary. Only the word is sent, and only there."
     },
     {
       "capability": "features.provide",
       "features": [
         "notes.ebook"
       ],
-      "why": "Gives WittyInk a person's own notes in books when that person opens the page of all their notes, saves them or brings them back from a file."
+      "why": "To show your book notes with all your other notes in WittyInk, and save or bring them back."
     }
   ],
   "processes": {
